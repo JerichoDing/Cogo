@@ -4,10 +4,11 @@ import (
 	"math"
 	"time"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/JerichoDing/cogo/pkg/lucide"
 	"github.com/JerichoDing/cogo/pkg/motion"
 	"github.com/JerichoDing/cogo/pkg/theme"
+	sty "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 type SpinVariant int
@@ -26,61 +27,70 @@ type SpinProps struct {
 	// CustomSize, if set, is the indicator's size in DIPs instead.
 	CustomSize float32
 	// Percent, if set, shows a ring filled that far, from 0 to 100, instead of the loader.
-	Percent *float32
+	Percent *ui.Signal[float32]
 	// Tip shows under the indicator over content.
 	Tip string
 	// Spinning, if set, shows the indicator only while true; content shows either way.
-	Spinning *bool
+	Spinning *ui.Signal[bool]
 }
 
 // Spin shows that something is loading: an indicator alone, or over what content builds, dimmed.
-func Spin(c *ui.Context, p SpinProps, content func()) ui.Element {
-	tk := theme.TokensOf(c)
+func Spin(p SpinProps, content func()) ui.Element {
+	tk := theme.SurfaceTokens()
 	size := map[theme.Size]float32{theme.Small: 14, theme.Middle: 20, theme.Large: 32}[p.Size]
 	if p.CustomSize > 0 {
 		size = p.CustomSize
 	}
-	spinning := p.Spinning == nil || *p.Spinning
+	spinning := func() bool { return p.Spinning == nil || p.Spinning.Get() }
+
 	if content == nil {
-		root := ui.Row(c).AlignItems(ui.Center).TextColor(tk.TextSecondary).Role(ui.RoleStatus).AlignSelf(ui.Start).Shrink(0)
-		if spinning {
-			root.Children(func() { spinGlyph(c, tk, p, size) })
-		}
+		root := ui.Row().Style(
+			sty.Align(sty.Center), sty.TextColor(tk.TextSecondary), sty.AlignSelf(sty.Start),
+			sty.NoShrink(true),
+		).Role(ui.RoleStatus)
+		root.Children(func() { ui.Show(spinning, func() { spinGlyph(tk, p, size) }) })
 		return root
 	}
-	root := ui.Box(c)
+	root := ui.Box()
 	root.Children(func() {
 		content()
-		if !spinning {
-			return
-		}
-		ui.Column(c).Absolute().Fill().Gap(8).Center().Background(tk.BgContainer.Alpha(0.7)).TextColor(tk.TextSecondary).
-			Role(ui.RoleStatus).Children(func() {
-			spinGlyph(c, tk, p, size)
-			if p.Tip != "" {
-				ui.Text(c, p.Tip).FontSize(tk.FontSizeSM)
-			}
+		ui.Show(spinning, func() {
+			ui.Column().Style(
+				sty.Position(sty.Absolute), sty.Width(sty.Fill), sty.Height(sty.Fill), sty.Gap(8),
+				sty.Align(sty.Center), sty.Justify(sty.Center), sty.Background(tk.BgContainer.Alpha(0.7)),
+				sty.TextColor(tk.TextSecondary),
+			).
+				Role(ui.RoleStatus).Children(func() {
+				spinGlyph(tk, p, size)
+				if p.Tip != "" {
+					ui.Text(p.Tip).Style(sty.FontSize(tk.FontSizeSM))
+				}
+			})
 		})
 	})
 	return root
 }
 
-func spinGlyph(c *ui.Context, tk *theme.Tokens, p SpinProps, size float32) {
+func spinGlyph(tk *theme.Tokens, p SpinProps, size float32) {
 	switch {
 	case p.Variant == SpinNetwork:
-		networkGlyph(c, tk, size)
+		networkGlyph(tk, size)
 	case p.Percent != nil:
-		percentRing(c, tk, *p.Percent, size)
+		percentRing(tk, p.Percent, size)
 	default:
-		icon := ui.Icon(c, lucide.LoaderCircle()).FontSize(size)
-		icon.Rotate(icon.Loop("spin", time.Second, ui.Linear) * 360)
+		icon := ui.Icon(lucide.LoaderCircle()).Style(sty.FontSize(size))
+
+		turn := ui.Loop(time.Second, ui.Linear)
+		icon.Style(sty.Rotate(func() float32 { return 360 * turn.Get() }))
 	}
 }
 
-func percentRing(c *ui.Context, tk *theme.Tokens, percent, size float32) {
-	frac := min(max(percent, 0), 100) / 100
+func percentRing(tk *theme.Tokens, percent *ui.Signal[float32], size float32) {
 	track, fill := tk.FillTertiary, tk.Primary
-	ui.Box(c).Size(size, size).Shrink(0).Draw(func(pt *ui.Painter, r ui.Rect) {
+	ringBox := ui.Box().Style(sty.Width(size), sty.Height(size), sty.NoShrink(true))
+	ui.Effect(func() { percent.Get(); ringBox.Repaint() })
+	ringBox.Draw(func(pt *ui.Painter, r ui.Rect) {
+		frac := min(max(percent.Peek(), 0), 100) / 100
 		k := r.W / 24
 		cx, cy, rad := r.X+12*k, r.Y+12*k, 9*k
 		var ring ui.Path
@@ -105,11 +115,14 @@ func percentRing(c *ui.Context, tk *theme.Tokens, percent, size float32) {
 
 const networkPeriod = 20 * time.Second
 
-func networkGlyph(c *ui.Context, tk *theme.Tokens, size float32) {
-	box := ui.Box(c).Size(size, size).Shrink(0)
-	t := float64(box.Loop("network", networkPeriod, ui.Linear)) * networkPeriod.Seconds()
+func networkGlyph(tk *theme.Tokens, size float32) {
+	box := ui.Box().Style(sty.Width(size), sty.Height(size), sty.NoShrink(true))
+
+	turn := ui.Loop(networkPeriod, ui.Linear)
+	ui.Effect(func() { turn.Get(); box.Repaint() })
 	color := tk.TextSecondary
 	box.Draw(func(pt *ui.Painter, r ui.Rect) {
+		t := float64(turn.Peek()) * networkPeriod.Seconds()
 		k := size / 100
 		at := func(x, y float32) (float32, float32) { return r.X + x*k, r.Y + y*k }
 		node := max(6, 2/k) * k / 2
@@ -143,7 +156,7 @@ func networkGlyph(c *ui.Context, tk *theme.Tokens, size float32) {
 		ph := frac(t / 2)
 		s := keyframe(ph, 0.8, 1) * 6 * k
 		cx, cy := at(50, 50)
-		pt.Fill(ui.Rect{X: cx - s/2, Y: cy - s/2, W: s, H: s}, color.Alpha(keyframe(ph, 0.5, 1)), 0)
+		pt.Fill(ui.Rect{X: cx - s/2, Y: cy - s/2, W: s, H: s}, color.Alpha(keyframe(ph, .5, 1)), 0)
 		var ring ui.Path
 		turn := float32(t/networkPeriod.Seconds()) * 2 * math.Pi * 40 * k
 		ring.Circle(cx, cy, 39.5*k).Dash(-turn, 3*k, 3*k)

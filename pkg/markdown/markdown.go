@@ -5,10 +5,11 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/egoist/mygo/ui"
-	mmd "github.com/egoist/mygo/ui/markdown"
 	"github.com/JerichoDing/cogo/pkg/code"
 	"github.com/JerichoDing/cogo/pkg/theme"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	mmd "github.com/egoist/mygo/ui/markdown"
 )
 
 type Variant int
@@ -63,9 +64,10 @@ type MarkdownProps struct {
 	LoadImage func(url string) (ui.ImageSource, error)
 	// Animated tells a source still being written, as a language model's reply: it shows at an
 	// even pace, each unit fading in, what is half written showing as it will most likely end.
-	// Clear it once the reply is complete, in the same place: what is still coming in carries on,
-	// and Revealed tells when it is done.
+	// Set Done when the response ends. Revealed reports when the final text is visible.
 	Animated bool
+	// Done reports when a streaming source is complete.
+	Done func() bool
 	// Smoothing is how evenly an animated source comes in.
 	Smoothing Smoothing
 	// Granularity is what an animated source shows at a time.
@@ -112,7 +114,7 @@ func themeFor(tk *theme.Tokens, p MarkdownProps) *mmd.Theme {
 		QuoteBar:         tk.Border,
 		QuoteText:        tk.TextSecondary,
 		QuoteBarWidth:    4,
-		Alerts:           [5]ui.Color{tk.Info, tk.Success, tk.Purple, tk.Warning, tk.Error},
+		Alerts:           [5]style.Color{tk.Info, tk.Success, tk.Purple, tk.Warning, tk.Error},
 		Rule:             tk.Border,
 		TableBorder:      tk.BorderSecondary,
 		TableHeader:      tk.FillQuaternary,
@@ -128,58 +130,51 @@ func themeFor(tk *theme.Tokens, p MarkdownProps) *mmd.Theme {
 	return th
 }
 
-type themeKey struct {
-	dark bool
-	s    scale
-}
-
-type view struct {
-	opts mmd.Options
-	key  themeKey
-	set  bool
-}
-
-// Markdown shows src, Markdown finished or, Animated, still being written, in Cogo's typography: CommonMark with tables, task
-// lists, footnotes, GitHub's alerts and the rest of mygo's extensions, its code blocks as
-// Highlighter shows them. Its text is selectable and copies as text, HTML or Markdown.
-func Markdown(c *ui.Context, src string, p MarkdownProps) ui.Element {
-	tk := theme.TokensOf(c)
-	root := ui.Column(c).AlignSelf(ui.Stretch)
-	v := ui.Local(root, "markdown", func() *view { return &view{} })
-	key := themeKey{dark: tk.Dark, s: scaleOf(p)}
-	if !(*v).set || (*v).key != key {
-		(*v).opts.Theme = themeFor(tk, p)
-		(*v).key, (*v).set = key, true
+// Markdown resolves its theme when the document mounts. Paint-time color pairs
+// let existing paragraphs, selections and streaming reveal state survive a theme change.
+func documentTheme(p MarkdownProps) *mmd.Theme {
+	light, dark := theme.AppearanceTokens()
+	th := themeFor(light, p)
+	pair := style.LightDark
+	th.Text, th.Strong, th.Code = style.Palette.Text, style.Palette.Text, style.Palette.Text
+	th.Muted, th.QuoteText = style.Palette.TextMuted, style.Palette.TextMuted
+	th.Link = pair(light.InfoText, dark.InfoText)
+	th.CodeBackground = pair(light.FillSecondary, dark.FillSecondary)
+	th.Rule = pair(light.Border, dark.Border)
+	th.QuoteBar = th.Rule
+	th.TableBorder = pair(light.BorderSecondary, dark.BorderSecondary)
+	th.TableHeader = pair(light.FillQuaternary, dark.FillQuaternary)
+	th.Checkbox = style.Palette.Accent
+	th.Alerts = [5]style.Color{pair(light.Info, dark.Info), style.Palette.Success, pair(light.Purple, dark.Purple), style.Palette.Warning, style.Palette.Danger}
+	for i := range th.Headings {
+		th.Headings[i].Color = style.Palette.Text
 	}
-	o := &(*v).opts
+	return th
+}
+
+// Markdown binds finished or streaming Markdown to src. A function or signal source
+// updates the mounted document incrementally as its text changes.
+func Markdown[V ui.StringValue](src V, p MarkdownProps) *mmd.ViewElement {
 	reveal := revealFor(p)
-	o.Reveal = &reveal
-	o.OnLink = p.OnLink
-	o.LoadImage = p.LoadImage
+	o := &mmd.Options{Theme: documentTheme(p), Reveal: &reveal, OnLink: p.OnLink, LoadImage: p.LoadImage}
 	size := o.Theme.FontSize * 0.85
-	full := p.FullFeaturedCodeBlock
-	o.CodeBlock = func(c *ui.Context, b *mmd.CodeBlockView) {
-		src := b.Code()
-		if !full && singleLine(src) {
-			code.Snippet(c, src, code.SnippetProps{Language: b.Language, FontSize: size})
-			return
-		}
-		code.Highlighter(c, src, code.HighlighterProps{Language: b.Language, FullFeatured: full, FontSize: size})
+	o.CodeBlock = func(b *mmd.CodeBlockView) {
+		ui.DynamicOn(b.Code, func(text string) {
+			if !p.FullFeaturedCodeBlock && singleLine(text) {
+				code.Snippet(text, code.SnippetProps{Language: b.Language, FontSize: size})
+				return
+			}
+			code.Highlighter(text, code.HighlighterProps{Language: b.Language, FullFeatured: p.FullFeaturedCodeBlock, FontSize: size})
+		})
 	}
-	var md ui.Element
-	root.Children(func() {
-		if p.Animated {
-			md = mmd.Stream(c, src, o)
-		} else {
-			md = mmd.View(c, src, o)
+	if p.Animated {
+		if p.Done != nil {
+			return mmd.Stream(src, p.Done, o)
 		}
-	})
-	return md
+		return mmd.Stream(src, false, o)
+	}
+	return mmd.View(src, o)
 }
-
-// Revealed reports whether el, a Markdown built this frame, shows all of its source, done fading
-// in: a chat shows a reply's actions once it is complete and Revealed.
-func Revealed(el ui.Element) bool { return mmd.Revealed(el) }
 
 func revealFor(p MarkdownProps) mmd.Reveal {
 	r := mmd.Reveal{Unit: mmd.ByCharacter, CatchUp: 120 * time.Millisecond, Fade: 300 * time.Millisecond}

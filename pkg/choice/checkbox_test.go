@@ -1,11 +1,11 @@
 package choice
 
 import (
-	"github.com/JerichoDing/cogo/pkg/internal/testkit"
-	"github.com/JerichoDing/cogo/pkg/theme"
 	"testing"
 	"time"
 
+	"github.com/JerichoDing/cogo/pkg/internal/testkit"
+	"github.com/JerichoDing/cogo/pkg/theme"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -20,9 +20,9 @@ func checkboxBox(t *testing.T, tt *ui.Tester) ui.Rect {
 
 func TestCheckboxTogglesAndFills(t *testing.T) {
 	tk := theme.Light()
-	checked := false
-	tt := ui.NewTester(testkit.Centered(func(c *ui.Context) {
-		Checkbox(c, &checked, "Agree", CheckboxProps{})
+	checked := ui.NewSignal(false)
+	tt := ui.NewTester(testkit.Centered(func() {
+		Checkbox(checked, "Agree", CheckboxProps{})
 	}), 200, 100)
 	label, ok := tt.Find("Agree")
 	if !ok {
@@ -40,7 +40,7 @@ func TestCheckboxTogglesAndFills(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
-	if !checked {
+	if !checked.Get() {
 		t.Fatal("clicking the label did not check the box")
 	}
 	if got := testkit.PixelAt(tt, 200, glyph.X+2, glyph.Y+2); !testkit.Near(got, tk.Primary) {
@@ -50,9 +50,9 @@ func TestCheckboxTogglesAndFills(t *testing.T) {
 
 func TestCheckboxIndeterminateFills(t *testing.T) {
 	tk := theme.Light()
-	checked := false
-	tt := ui.NewTester(testkit.Centered(func(c *ui.Context) {
-		Checkbox(c, &checked, "Agree", CheckboxProps{Indeterminate: true})
+	checked := ui.NewSignal(false)
+	tt := ui.NewTester(testkit.Centered(func() {
+		Checkbox(checked, "Agree", CheckboxProps{Indeterminate: true})
 	}), 200, 100)
 	b := checkboxBox(t, tt)
 	glyph := ui.Rect{X: b.X, Y: b.Y + (b.H-16)/2, W: 16, H: 16}

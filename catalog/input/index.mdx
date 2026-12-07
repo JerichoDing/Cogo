@@ -11,7 +11,7 @@ import basic from './basic.go?raw';
 import sizes from './sizes.go?raw';
 import variants from './variants.go?raw';
 
-`field.Input` edits a `*string` and returns the text input itself, so `Changed()`, `Submitted()` and `Focus()` work on it. It stretches across its parent, as Cogo's input does.
+`field.Input` edits a `*ui.Signal[string]` and returns the native text input. Register `OnChange` or `OnSubmit` on the input, or call `Focus()` to move the keyboard focus to it. It stretches across its parent, as Cogo's input does.
 
 ## Basic Usage
 

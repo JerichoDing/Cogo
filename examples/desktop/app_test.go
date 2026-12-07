@@ -4,7 +4,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/JerichoDing/cogo/pkg/form"
+	"github.com/JerichoDing/cogo/pkg/theme"
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -40,26 +43,26 @@ func TestGroupRowRoutesShowTheirName(t *testing.T) {
 	}
 }
 
-func TestNoStatusBarAndTheCardKeepsItsBottomInset(t *testing.T) {
+func TestDocumentCanvasReachesTheBottomEdge(t *testing.T) {
 	tt := newTester(t)
 	if tt.HasText("Local Database") || tt.HasText("Ready") {
 		t.Errorf("texts %q, want no status bar", tt.Texts())
 	}
-	if px := tt.Image().RGBAAt(700, 820-4); px.R > 250 {
-		t.Errorf("pixel 4 DIPs above the bottom edge %+v, want the layout background under the card", px)
+	if px := tt.Image().RGBAAt(700, 820-4); px.R < 254 {
+		t.Errorf("pixel 4 DIPs above the bottom edge %+v, want the document canvas", px)
 	}
 	if px := tt.Image().RGBAAt(700, 820-12); px.R < 254 {
 		t.Errorf("pixel 12 DIPs above the bottom edge %+v, want the card", px)
 	}
 }
 
-func press(t *testing.T, tt *ui.Tester, role ui.Role, name string) {
+func press(t *testing.T, tt *ui.Tester, role ui.AccessRole, name string) {
 	t.Helper()
 	b, ok := tt.AccessByRole(role, name)
 	if !ok {
 		t.Fatalf("no %q (%v); texts %q", name, role, tt.Texts())
 	}
-	tt.ClickAt(b.Bounds.X+b.Bounds.W/2, b.Bounds.Y+b.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: b.Bounds.X + b.Bounds.W/2, Y: b.Bounds.Y + b.Bounds.H/2})
 	settle(tt)
 }
 
@@ -170,7 +173,7 @@ func TestSidebarBellOpensNotifications(t *testing.T) {
 func openWorkspacePanel(t *testing.T, tt *ui.Tester) {
 	t.Helper()
 	press(t, tt, ui.RoleButton, "Cogo")
-	if !tt.HasText("ada@acme.dev") {
+	if !tt.HasText("ada@example.com") {
 		t.Fatalf("texts %q, want the workspace panel open", tt.Texts())
 	}
 }
@@ -191,8 +194,8 @@ func TestWorkspacePanelSwitchesTheWorkspace(t *testing.T) {
 	tt := newTester(t)
 	openWorkspacePanel(t, tt)
 	press(t, tt, ui.RoleButton, "Personal")
-	if state.workspace != "Personal" || tt.HasText("ada@acme.dev") {
-		t.Errorf("workspace %q, want Personal with the panel closed", state.workspace)
+	if state.workspace.Get() != "Personal" || tt.HasText("ada@example.com") {
+		t.Errorf("workspace %q, want Personal with the panel closed", state.workspace.Get())
 	}
 }
 
@@ -259,15 +262,15 @@ func TestActiveTabIsDrawnAsALightCard(t *testing.T) {
 	}
 }
 
-func TestCardKeepsAGapFromTheWindowEdgeWithTheSidebarHidden(t *testing.T) {
+func TestCanvasFillsWindowWithSidebarHidden(t *testing.T) {
 	tt := newTester(t)
 	press(t, tt, ui.RoleButton, "Toggle sidebar")
 	tab, _ := tt.AccessByRole(ui.RoleTab, "Home")
 	if tab.Bounds.X < 8 {
 		t.Fatalf("tab at %+v", tab.Bounds)
 	}
-	if px := tt.Image().RGBAAt(4, 400); px.R > 250 && px.G > 250 && px.B > 250 {
-		t.Errorf("pixel at x 4 is %+v, want the window background beside the card", px)
+	if px := tt.Image().RGBAAt(4, 400); px.R < 254 || px.G < 254 || px.B < 254 {
+		t.Errorf("pixel at x 4 is %+v, want the document background", px)
 	}
 }
 
@@ -306,7 +309,7 @@ func TestHoveringATabKeepsTheStripInPlace(t *testing.T) {
 	settle(tt)
 	before, _ := tt.AccessByRole(ui.RoleButton, "New tab")
 	home, _ := tt.AccessByRole(ui.RoleTab, "Home")
-	tt.Move(home.Bounds.X+home.Bounds.W/2, home.Bounds.Y+home.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: home.Bounds.X + home.Bounds.W/2, Y: home.Bounds.Y + home.Bounds.H/2})
 	settle(tt)
 	after, _ := tt.AccessByRole(ui.RoleButton, "New tab")
 	if after.Bounds.X != before.Bounds.X {
@@ -321,13 +324,13 @@ func TestSettingsSaveAsYouEdit(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleButton, "Submit"); ok {
 		t.Error("a Submit button is shown, want auto-save as Cogo")
 	}
-	state.settings.Values.Name = "Bo"
+	form.Bind(state.settings, &state.settings.Values.Name).Set("Bo")
 	settle(tt)
 	settle(tt)
 	if state.prefs.Name != "Bo" || !tt.HasText("Saved") {
 		t.Errorf("prefs name %q, want Bo saved without a submit", state.prefs.Name)
 	}
-	state.settings.Values.Name = ""
+	form.Bind(state.settings, &state.settings.Values.Name).Set("")
 	settle(tt)
 	settle(tt)
 	if state.prefs.Name != "Bo" {
@@ -365,10 +368,10 @@ func TestWindowPinsTheTrafficLightsToTheTitleBarRow(t *testing.T) {
 func TestSecondRowSharesOneCenterLine(t *testing.T) {
 	tt := newTester(t)
 	// Use the same label for both ink measurements so descenders do not skew the comparison.
-	state.workspace = "Mine"
+	state.workspace.Set("Mine")
 	tt.SetTitleBar(ui.TitleBar{Height: 40, Left: 80})
 	settle(tt)
-	workspace, _ := tt.AccessByRole(ui.RoleButton, state.workspace)
+	workspace, _ := tt.AccessByRole(ui.RoleButton, state.workspace.Get())
 	bell, _ := tt.AccessByRole(ui.RoleButton, "Notifications")
 	panel, _ := tt.AccessByRole(ui.RoleButton, "Customize")
 	mine, _ := tt.AccessByRole(ui.RoleTab, "Mine")
@@ -389,8 +392,8 @@ func TestComposerModeMenuSwitchesTheMode(t *testing.T) {
 	tt := newTester(t)
 	press(t, tt, ui.RoleMenuButton, "Mode")
 	press(t, tt, ui.RoleMenuItem, "Task")
-	if state.mode != "task" || !tt.HasText("Task") {
-		t.Errorf("mode %q, want Task shown", state.mode)
+	if state.mode.Get() != "task" || !tt.HasText("Task") {
+		t.Errorf("mode %q, want Task shown", state.mode.Get())
 	}
 }
 
@@ -398,5 +401,60 @@ func TestComposerHasNoBanner(t *testing.T) {
 	tt := newTester(t)
 	if tt.HasText("Templates") {
 		t.Error("the promotion strip is still under the composer")
+	}
+}
+
+func TestAppearanceChangeKeepsTheActiveEditor(t *testing.T) {
+	for _, page := range []struct{ route, editor string }{
+		{routeHome, "Ask anything"}, {routeSettings, "Display name"},
+	} {
+		t.Run(page.route, func(t *testing.T) {
+			tt := newTester(t)
+			state.navigate(page.route)
+			settle(tt)
+			press(t, tt, ui.RoleTextField, page.editor)
+			tt.Key(ui.Cmd, ui.KeyA)
+			tt.Type("draft")
+			tt.Key(ui.Shift, ui.KeyLeft)
+			for _, dark := range []bool{true, false} {
+				tt.SetDark(dark)
+				settle(tt)
+				editor, ok := tt.AccessByRole(ui.RoleTextField, page.editor)
+				if !ok || !editor.Focused || editor.Value != "draft" || state.current() != page.route {
+					t.Fatalf("dark=%v: route %q, editor %+v", dark, state.current(), editor)
+				}
+				tk := theme.Light()
+				if dark {
+					tk = theme.Dark()
+				}
+				pixels := tt.Image()
+				for _, sample := range []struct {
+					x     int
+					color style.Color
+				}{{2, tk.BgLayout}, {1276, tk.BgContainer}} {
+					p := pixels.RGBAAt(sample.x, 400)
+					if p.R != sample.color.R || p.G != sample.color.G || p.B != sample.color.B {
+						t.Errorf("dark=%v at (%d,400): got %v, want %v", dark, sample.x, p, sample.color)
+					}
+				}
+				ink := 0
+				for y := int(editor.Bounds.Y); y < int(editor.Bounds.Y+editor.Bounds.H); y++ {
+					for x := int(editor.Bounds.X); x < int(editor.Bounds.X+36); x++ {
+						p := pixels.RGBAAt(x, y)
+						if p.R == tk.Text.R && p.G == tk.Text.G && p.B == tk.Text.B {
+							ink++
+						}
+					}
+				}
+				if ink == 0 {
+					t.Errorf("dark=%v: entered text has no pixels of the theme's text color", dark)
+				}
+			}
+			tt.Type("wing")
+			editor, _ := tt.AccessByRole(ui.RoleTextField, page.editor)
+			if editor.Value != "drafwing" {
+				t.Errorf("edited text %q, want the selection replaced after changing appearance", editor.Value)
+			}
+		})
 	}
 }

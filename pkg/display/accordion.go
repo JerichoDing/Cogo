@@ -3,10 +3,11 @@ package display
 import (
 	"time"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/JerichoDing/cogo/pkg/lucide"
 	"github.com/JerichoDing/cogo/pkg/motion"
 	"github.com/JerichoDing/cogo/pkg/theme"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 type AccordionVariant int
@@ -49,119 +50,84 @@ type AccordionProps struct {
 	Gap float32
 }
 
-type accordionState struct{ open, last bool }
-
-var (
-	accordionHover = ui.Animation{Duration: 150 * time.Millisecond, Ease: motion.EaseOut}
-)
-
-// Accordion shows sections that open and close below their headers; open[key] says which are
-// open and changes as they are clicked. panel builds the content of the section key.
-func Accordion(c *ui.Context, open map[string]bool, p AccordionProps, panel func(key string)) ui.Element {
-	tk := theme.TokensOf(c)
-	acc := ui.AccordionBase(c)
-	root := acc.Root.FillWidth().Gap(p.Gap)
+// Accordion binds the expanded sections to open; a single-select accordion
+// replaces the set when a different section opens.
+func Accordion(open *ui.Set[string], p AccordionProps, panel func(string)) ui.Element {
+	tk := theme.SurfaceTokens()
+	acc := ui.AccordionBase()
+	root := acc.Root.Style(s.Width(s.Fill), s.Gap(p.Gap))
 	if p.Variant == AccordionOutlined {
-		root.Border(1, tk.BorderSecondary).Radius(tk.BorderRadiusLG).Clip()
+		root.Style(s.BorderWidth(1), s.BorderColor(func() s.Color { return theme.TokensOf().BorderSecondary }), s.Radius(tk.BorderRadiusLG), s.Overflow(s.Clip))
 	}
-
-	states := make([]*accordionState, len(p.Items))
-	toggled := ""
-	for i, it := range p.Items {
-		st := ui.Local(root, "item:"+it.Key, func() accordionState { return accordionState{open: open[it.Key], last: open[it.Key]} })
-		if st.open != st.last {
-			open[it.Key] = st.open
-			if st.open {
-				toggled = it.Key
-			}
-		}
-		states[i] = st
-	}
-	if p.Single && toggled != "" {
-		for _, it := range p.Items {
-			if it.Key != toggled {
-				open[it.Key] = false
-			}
-		}
-	}
-
 	root.Children(func() {
 		for i, it := range p.Items {
-			st := states[i]
-			st.open, st.last = open[it.Key], open[it.Key]
-			accordionSection(c.Key(it.Key), tk, acc, st, it, p, i, panel)
+			if i > 0 && p.Variant == AccordionOutlined {
+				ui.Box().Style(s.Height(1), s.Width(s.Fill), s.Background(func() s.Color { return theme.TokensOf().BorderSecondary }))
+			}
+			expanded := ui.NewSignal(false)
+			ui.Watch(func() bool { return open.Has(it.Key) }, func(v, _ bool) { expanded.Set(v) })
+			item := acc.Item(expanded)
+			trigger := item.Trigger.Label(it.Title).Disabled(it.Disabled).Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.FontSize(14), s.TextColor(func() s.Color { return theme.TokensOf().Text }), s.Cursor(s.CursorPointer), s.Dynamic(func() s.Attr {
+				tk := theme.TokensOf()
+				return s.Of(s.Hover(s.Background(tk.FillTertiary)), s.Disabled(s.TextColor(tk.TextDisabled), s.Cursor(s.CursorNotAllowed)))
+			}))
+			trigger.OnChange(func() {
+				if expanded.Peek() && p.Single {
+					open.Replace(it.Key)
+				} else {
+					open.Set(it.Key, expanded.Peek())
+				}
+			})
+			switch p.Variant {
+			case AccordionFilled:
+				trigger.Style(s.Padding(8, 16), s.Radius(tk.BorderRadius), s.Dynamic(func() s.Attr {
+					tk := theme.TokensOf()
+					return s.Of(s.Background(tk.FillTertiary), s.Hover(s.Background(tk.FillSecondary)))
+				}))
+			case AccordionOutlined:
+				trigger.Style(s.Dynamic(func() s.Attr {
+					if expanded.Get() {
+						return s.Padding(12, 16, 8, 16)
+					}
+					return s.Padding(12, 16)
+				}))
+			default:
+				trigger.Style(s.Padding(8), s.Margin(0, -8), s.Radius(tk.BorderRadius))
+			}
+			trigger.Children(func() {
+				icon := func(g *ui.SVG, angle float32) {
+					ui.Icon(g).Style(s.FontSize(16), s.TextColor(func() s.Color { return theme.TokensOf().TextDescription }), s.NoShrink(true), s.Rotate(func() float32 {
+						if expanded.Get() {
+							return angle
+						}
+						return 0
+					}), ui.Animate(&ui.Transition{Pose: true, Animation: ui.Animation{Duration: 150 * time.Millisecond, Ease: motion.EaseOut}}))
+				}
+				if p.Indicator == AccordionIndicatorStart {
+					icon(lucide.ChevronRight(), 90)
+				}
+				ui.Text(it.Title).Style(s.Grow(1), s.MinWidth(0))
+				if p.Indicator == AccordionIndicatorEnd {
+					icon(lucide.ChevronDown(), 180)
+				}
+			})
+			item.Panel(func(content ui.Element) {
+				indent := float32(0)
+				if p.Indicator == AccordionIndicatorStart {
+					indent = 24
+				}
+				switch p.Variant {
+				case AccordionOutlined:
+					content.Style(s.Padding(4, 16, 14, 16+indent))
+				case AccordionFilled:
+					content.Style(s.Padding(8, 16, 12, max(indent, 16)))
+				default:
+					content.Style(s.Padding(0, 0, 12, indent))
+				}
+				content.Style(s.FontSize(14), s.LineHeight(1.6), ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: motion.EaseOut}}), s.Enter(s.Collapse(true), s.Opacity(0)), s.Exit(s.Collapse(true), s.Opacity(0)))
+				panel(it.Key)
+			})
 		}
 	})
 	return root
-}
-
-func accordionSection(c *ui.Context, tk *theme.Tokens, acc ui.AccordionParts, st *accordionState, it AccordionItem, p AccordionProps, index int, panel func(string)) {
-	ui.Column(c).FillWidth().Children(func() {
-		if p.Variant == AccordionOutlined && index > 0 {
-			ui.Box(c).Height(1).FillWidth().Background(tk.BorderSecondary)
-		}
-		item := acc.Item(&st.open)
-		progress := item.Progress()
-		tr := item.Trigger.FillWidth().Gap(8).AlignItems(ui.Center).FontSize(14).TextColor(tk.Text).Cursor(ui.CursorPointer)
-		if it.Disabled {
-			tr.Disabled(true).TextColor(tk.TextDisabled).Cursor(ui.CursorNotAllowed)
-		}
-		var bg, hover ui.Color
-		switch p.Variant {
-		case AccordionFilled:
-			tr.Padding(8, 16).Radius(tk.BorderRadius)
-			bg, hover = tk.FillTertiary, tk.FillSecondary
-		case AccordionOutlined:
-			bottom := float32(12)
-			if st.open {
-				bottom = 8
-			}
-			tr.Padding(12, 16, bottom, 16)
-			hover = tk.FillTertiary
-		default:
-			tr.Padding(8, 8).Margin(0, -8).Radius(tk.BorderRadius)
-			hover = tk.FillTertiary
-		}
-		if tr.Hovered() && !it.Disabled {
-			bg = hover
-		}
-		tr.Background(tr.AnimateColor("bg", bg, accordionHover))
-
-		tr.Children(func() {
-			if p.Indicator == AccordionIndicatorStart {
-				ui.Icon(c, lucide.ChevronRight()).FontSize(16).TextColor(tk.TextDescription).Shrink(0).Rotate(90 * progress)
-			}
-			ui.Text(c, it.Title).Grow(1).MinWidth(0)
-			if p.Indicator == AccordionIndicatorEnd {
-				ui.Icon(c, lucide.ChevronDown()).FontSize(16).TextColor(tk.TextDescription).Shrink(0).Rotate(180 * progress)
-			}
-		})
-
-		content := item.Panel(func() { panel(it.Key) })
-		if content == (ui.Element{}) {
-			return
-		}
-		indent := float32(0)
-		if p.Indicator == AccordionIndicatorStart {
-			indent = 24
-		}
-		switch p.Variant {
-		case AccordionOutlined:
-			if indent > 0 {
-				indent = 40
-			} else {
-				indent = 16
-			}
-			content.Padding(4, 16, 14, indent)
-		case AccordionFilled:
-			content.Padding(8, 16, 12, max(indent, 16))
-		default:
-			content.Padding(0, 0, 12, indent)
-		}
-		shift := float32(6)
-		if !st.open {
-			shift = -6
-		}
-		content.FontSize(14).LineHeight(1.6).Opacity(progress).Translate(0, shift*(1-progress))
-	})
 }

@@ -1,10 +1,12 @@
 package action
 
 import (
-	"github.com/egoist/mygo/ui"
+	"math"
+
 	"github.com/JerichoDing/cogo/pkg/overlay"
 	"github.com/JerichoDing/cogo/pkg/theme"
-	"math"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 type ActionIconVariant int
@@ -34,14 +36,13 @@ type ActionIconProps struct {
 	Title string
 }
 
-func ActionIcon(c *ui.Context, svg *ui.SVG, p ActionIconProps) ui.Element {
-	return StyleActionIcon(c, ui.ButtonBase(c), svg, p)
+func ActionIcon(svg *ui.SVG, p ActionIconProps) ui.Element {
+	return StyleActionIcon(ui.ButtonBase(), svg, p)
 }
 
 // StyleActionIcon gives b, a button of any kind, as a menu's trigger (ui.MenuBase), the look of
 // ActionIcon with svg.
-func StyleActionIcon(c *ui.Context, b ui.Element, svg *ui.SVG, p ActionIconProps) ui.Element {
-	tk := theme.TokensOf(c)
+func StyleActionIcon(b ui.Element, svg *ui.SVG, p ActionIconProps) ui.Element {
 	box, radius, glyph := actionIconSize(p.Size)
 	if p.GlyphSize > 0 {
 		glyph = p.GlyphSize
@@ -52,21 +53,27 @@ func StyleActionIcon(c *ui.Context, b ui.Element, svg *ui.SVG, p ActionIconProps
 		box, radius = p.BlockSize, 6
 	}
 
-	b.Size(box, box).Radius(radius).
-		Cursor(ui.CursorPointer).Transition(buttonTransition)
+	b.Style(style.Width(box), style.Height(box), style.Radius(radius), style.Cursor(style.CursorPointer), buttonTransition)
 	if p.Title != "" {
 		b.Label(p.Title)
-		overlay.Tooltip(c, b, p.Title, overlay.TooltipProps{})
+		overlay.Tooltip(b, p.Title, overlay.TooltipProps{})
 	}
 
-	state := stateOf(b)
-	bg, border, _ := buttonColors(tk, actionIconSurface(p.Variant), state)
-	if p.Active {
-		bg = actionIconActiveFill(tk, p.Variant, state)
+	palette := ui.NewMemo(theme.TokensOf)
+	paint := func(st buttonState) style.Attr {
+		tk := palette.Get()
+		bg, border, _ := buttonColors(tk, actionIconSurface(p.Variant), st)
+		if p.Active {
+			bg = actionIconActiveFill(tk, p.Variant, st)
+		}
+		return style.Of(style.Background(bg), style.BorderWidth(1), style.BorderColor(border), style.TextColor(actionIconGlyphColor(tk, p.Danger, st)))
 	}
-	b.Background(bg).Border(1, border).TextColor(actionIconGlyphColor(tk, p.Danger, state))
-
-	b.Children(func() { ui.Icon(c, svg).FontSize(glyph) })
+	b.Style(style.Dynamic(func() style.Attr {
+		return style.Of(paint(buttonRest), style.Hover(paint(buttonHover)), style.Pressed(paint(buttonActive)))
+	}))
+	b.Children(func() {
+		ui.Icon(svg).Style(style.FontSize(glyph))
+	})
 	return b
 }
 
@@ -90,7 +97,7 @@ func actionIconSurface(v ActionIconVariant) ButtonVariant {
 	return Text
 }
 
-func actionIconActiveFill(tk *theme.Tokens, v ActionIconVariant, s buttonState) ui.Color {
+func actionIconActiveFill(tk *theme.Tokens, v ActionIconVariant, s buttonState) style.Color {
 	switch {
 	case v == ActionIconFilled && s == buttonActive:
 		return tk.Fill
@@ -100,7 +107,7 @@ func actionIconActiveFill(tk *theme.Tokens, v ActionIconVariant, s buttonState) 
 	return tk.FillSecondary
 }
 
-func actionIconGlyphColor(tk *theme.Tokens, danger bool, s buttonState) ui.Color {
+func actionIconGlyphColor(tk *theme.Tokens, danger bool, s buttonState) style.Color {
 	if danger {
 		switch s {
 		case buttonActive:

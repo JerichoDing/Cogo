@@ -4,20 +4,21 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/JerichoDing/cogo/pkg/theme"
+	sty "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 func gridColumns(t *testing.T, width int, p GridProps) int {
 	t.Helper()
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		Grid(c, p).Children(func() {
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		Grid(p).Children(func() {
 			for i := range 6 {
-				ui.Text(c.Key(i), fmt.Sprintf("item%d", i)).Height(40)
+				ui.Textf("item%d", i).Style(sty.Height(40))
 			}
 		})
-	}, width, 400)
+	}, float32(width), 400)
 	tt.Frame()
 	first, _ := tt.Find("item0")
 	n := 0
@@ -53,11 +54,11 @@ func TestGridFitsColumnsOfAtLeastMaxItemWidthUpToMaxColumns(t *testing.T) {
 }
 
 func TestGridGap(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		Grid(c, GridProps{Gap: 20}).Children(func() {
-			ui.Text(c, "a").Height(40)
-			ui.Text(c, "b").Height(40)
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		Grid(GridProps{Gap: 20}).Children(func() {
+			ui.Text("a").Style(sty.Height(40))
+			ui.Text("b").Style(sty.Height(40))
 		})
 	}, 800, 200)
 	tt.Frame()

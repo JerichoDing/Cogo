@@ -3,12 +3,13 @@ package feedback
 import (
 	"time"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/JerichoDing/cogo/pkg/action"
 	"github.com/JerichoDing/cogo/pkg/internal/l10n"
 	"github.com/JerichoDing/cogo/pkg/lucide"
 	"github.com/JerichoDing/cogo/pkg/motion"
 	"github.com/JerichoDing/cogo/pkg/theme"
+	sty "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 type ModalProps struct {
@@ -22,71 +23,66 @@ type ModalProps struct {
 	CancelText string
 	// NoFooter hides both buttons.
 	NoFooter bool
+	// OnOK handles confirmation. The caller closes the dialog after the action succeeds.
+	OnOK func()
 }
 
-var dialogCloseTransition = ui.ElementTransition{Duration: 160 * time.Millisecond, Ease: motion.SoftEase, Colors: true}
+var dialogCloseTransition = ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 160 * time.Millisecond, Ease: motion.SoftEase}, Colors: true})
 
-// Modal shows content in a dialog over the window while *open is true. Cancel, the close button,
-// Escape and a click on the backdrop close it. It returns true in the frame OK is clicked and
-// leaves *open to the caller, which closes it once the action succeeds.
-func Modal(c *ui.Context, open *bool, p ModalProps, content func()) bool {
-	tk := theme.TokensOf(c)
+// Modal shows content while open is true. Cancel, the close button, Escape and a
+// backdrop press close it. Confirmation calls OnOK so the caller can close the dialog
+// after the action succeeds.
+func Modal(open *ui.Signal[bool], p ModalProps, content func()) {
+	tk := theme.SurfaceTokens()
 	m := motion.Modal()
-	ok := false
-	present(c, open, motionOf(m), func(backdrop, panel ui.Element, shown, dim float32, closing bool) {
-		backdrop.Padding(32, 16).Background(tk.BgContainer.Alpha(0.6 * dim))
+
+	present(open, m, tk.BgContainer.Alpha(.6), func(backdrop, panel ui.Element) {
+		backdrop.Style(sty.Padding(32, 16))
 		width := p.Width
 		if width == 0 {
 			width = 520
 		}
-		from := m.Enter.Scale
-		if closing {
-			from = m.Exit.Scale
-		}
-		scale := from + (1-from)*shown
-		panel.Width(width).MaxWidthPercent(100).MaxHeightPercent(100).Radius(12).Clip().
-			Background(tk.BgElevated).TextColor(tk.Text).FontSize(tk.FontSize).
-			Scale(scale, scale).Opacity(shown)
+		panel.Style(
+			sty.Width(width), sty.MaxWidth(sty.Percent(100)), sty.MaxHeight(sty.Percent(100)),
+			sty.Radius(12), sty.Overflow(sty.Clip), sty.Background(tk.BgElevated), sty.TextColor(tk.Text),
+			sty.FontSize(tk.FontSize),
+		)
 		tk.Elevate(panel, theme.BoxShadow)
 		panel.Children(func() {
 			if p.Title != "" {
-				ui.Row(c).MinHeight(48).Padding(8, 56, 8, 16).Children(func() {
-					ui.Text(c, p.Title).FontSize(14).FontWeight(600)
+				ui.Row().Style(sty.MinHeight(48), sty.Padding(8, 56, 8, 16)).Children(func() {
+					ui.Text(p.Title).Style(sty.FontSize(14), sty.FontWeight(600))
 				})
 			}
-			ui.Scroll(c).Shrink(1).Children(func() {
-				col := ui.Column(c).Padding(0, 16, 16, 16)
+			ui.ScrollView().Children(func() {
+				col := ui.Column().Style(sty.Padding(0, 16, 16, 16))
 				if p.Title == "" {
-					col.Padding(16)
+					col.Style(sty.Padding(16))
 				}
 				col.Children(content)
 			})
 			if !p.NoFooter {
-				ui.Row(c).Gap(8).Padding(12, 16).Justify(ui.End).Children(func() {
-					if action.Button(c, textOr(p.CancelText, l10n.Text(c, "cancel")), action.ButtonProps{}).Clicked() {
-						*open = false
-					}
-					if action.Button(c, textOr(p.OkText, l10n.Text(c, "ok")), action.ButtonProps{Variant: action.Primary}).Clicked() {
-						ok = true
-					}
+				ui.Row().Style(sty.Gap(8), sty.Padding(12, 16), sty.Justify(sty.End)).Children(func() {
+					action.Button(textOr(p.CancelText, l10n.Text("cancel")), action.ButtonProps{}).OnClick(func() { open.Set(false) })
+					action.Button(textOr(p.OkText, l10n.Text("ok")), action.ButtonProps{Variant: action.Primary}).OnClick(p.OnOK)
 				})
 			}
-			if dialogClose(c, tk, 18).Absolute().Top(8).Right(12).Radius(12).Clicked() {
-				*open = false
-			}
+
+			dialogClose(tk, 18).Style(sty.Position(sty.Absolute), sty.Top(8), sty.Right(12), sty.Radius(12)).OnClick(func() {
+				open.Set(false)
+			})
 		})
 	})
-	return ok
 }
 
-func dialogClose(c *ui.Context, tk *theme.Tokens, glyph float32) ui.Element {
-	b := ui.ButtonBase(c).Label(l10n.Text(c, "close")).Size(32, 32).Radius(8).Cursor(ui.CursorPointer).Transition(dialogCloseTransition)
-	if b.Hovered() {
-		b.Background(tk.FillSecondary).TextColor(tk.Text)
-	} else {
-		b.TextColor(tk.TextTertiary)
-	}
-	b.Children(func() { ui.Icon(c, lucide.X()).FontSize(glyph) })
+func dialogClose(tk *theme.Tokens, glyph float32) ui.Element {
+	b := ui.ButtonBase().Label(l10n.Text("close")).Style(
+		sty.Width(32), sty.Height(32), sty.Radius(8), sty.Cursor(sty.CursorPointer),
+		dialogCloseTransition,
+	)
+
+	b.Style(sty.TextColor(tk.TextTertiary), sty.Hover(sty.Background(tk.FillSecondary), sty.TextColor(tk.Text)))
+	b.Children(func() { ui.Icon(lucide.X()).Style(sty.FontSize(glyph)) })
 	return b
 }
 

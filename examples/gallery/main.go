@@ -2,13 +2,14 @@ package main
 
 import (
 	"flag"
-	"github.com/JerichoDing/cogo/pkg/action"
-	"github.com/JerichoDing/cogo/pkg/theme"
 	"image/png"
 	"log"
 	"os"
 
+	"github.com/JerichoDing/cogo/pkg/action"
+	"github.com/JerichoDing/cogo/pkg/theme"
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -26,15 +27,15 @@ var variants = []struct {
 
 var sizes = []theme.Size{theme.Small, theme.Middle, theme.Large}
 
-func view(c *ui.Context) {
-	theme.Apply(c)
-	ui.Row(c).Fill().AlignItems(ui.Stretch).Children(func() {
+func view() {
+	theme.Apply()
+	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Stretch)).Children(func() {
 		for _, tk := range []*theme.Tokens{theme.Light(), theme.Dark()} {
-			ui.Themed(c, tk.Theme()).Grow(1).Padding(24).Gap(16).Children(func() {
+			ui.Themed(tk.Theme()).Style(s.Grow(1), s.Padding(24), s.Gap(16)).Children(func() {
 				for _, size := range sizes {
-					ui.Row(c).Gap(8).Children(func() {
+					ui.Row().Style(s.Gap(8)).Children(func() {
 						for _, v := range variants {
-							action.Button(c, v.name, action.ButtonProps{Variant: v.variant, Size: size})
+							action.Button(v.name, action.ButtonProps{Variant: v.variant, Size: size})
 						}
 					})
 				}

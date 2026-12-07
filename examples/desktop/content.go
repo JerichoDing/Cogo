@@ -1,37 +1,29 @@
 package main
 
 import (
-	"github.com/egoist/mygo/ui"
 	"github.com/JerichoDing/cogo/pkg/action"
 	"github.com/JerichoDing/cogo/pkg/lucide"
 	"github.com/JerichoDing/cogo/pkg/theme"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
-func contentCard(c *ui.Context) {
-	tk := theme.TokensOf(c)
+func contentCard() {
+	tk := theme.SurfaceTokens()
 	key := state.current()
 	r := routeOf(key)
-	inset := float32(0)
-	if !state.sidebarOpen {
-		inset = 8
-	}
-	edge := tk.Border
-	if tk.Dark {
-		edge = tk.BorderSecondary
-	}
-	ui.Column(c).Grow(1).Basis(0).MinWidth(0).Margin(0, 8, 8, inset).
-		Radius(tk.BorderRadiusLG).Background(tk.BgContainer).Border(1, edge).Clip().
+	ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Background(tk.BgContainer), s.BorderWidth(0, 0, 0, 1), s.BorderColor(tk.BorderSecondary), s.Overflow(s.Clip)).
 		Children(func() {
-			ui.Row(c).Height(46).Shrink(0).Padding(8).Gap(4).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
-				ui.Row(c).Gap(2).AlignItems(ui.Center).Children(func() {
+			ui.Row().Style(s.Height(48), s.NoShrink(true), s.Padding(8), s.Gap(4), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
+				ui.Row().Style(s.Gap(2), s.Align(s.Center)).Children(func() {
 					if r.header != nil {
-						r.header(c)
+						r.header()
 					}
 				})
-				ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
-					action.ActionIcon(c, lucide.SlidersHorizontal(), small(tr(c).HeaderCustomize()))
+				ui.Row().Style(s.Gap(4), s.Align(s.Center)).Children(func() {
+					action.ActionIcon(lucide.SlidersHorizontal(), small(tr().HeaderCustomize()))
 				})
 			})
-			ui.Scroll(c.Key("page-" + key)).Grow(1).Basis(0).Children(func() { r.view(c) })
+			ui.ScrollView().Key("page-"+key).Style(s.Grow(1), s.Basis(0)).Children(func() { r.view() })
 		})
 }

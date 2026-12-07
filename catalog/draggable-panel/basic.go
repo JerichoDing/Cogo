@@ -1,33 +1,30 @@
 package draggablepanel
 
 import (
-	"github.com/egoist/mygo/ui"
 	"github.com/JerichoDing/cogo/pkg/layout"
 	"github.com/JerichoDing/cogo/pkg/theme"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
-var (
-	sideSize     float32 = 260
-	sideExpanded         = true
-)
+func Basic() {
+	tk := theme.SurfaceTokens()
+	frame(tk, func() {
+		ui.Column().Style(s.Grow(1), s.Padding(16), s.Gap(6)).Children(func() {
+			ui.Text("Conversation").Style(s.FontWeight(600))
 
-func Basic(c *ui.Context) {
-	tk := theme.TokensOf(c)
-	frame(c, tk, func() {
-		ui.Column(c).Grow(1).Padding(16).Gap(6).Children(func() {
-			ui.Text(c, "Conversation").FontWeight(600)
-			ui.Text(c, "Drag the seam to resize the panel, or use the button on it to collapse it.").TextColor(tk.TextSecondary)
+			ui.Text("Drag the seam to resize the panel, or use the button on it to collapse it.").Style(s.TextColor(tk.TextSecondary))
 		})
-		layout.DraggablePanel(c, &sideSize, &sideExpanded, layout.DraggablePanelProps{MinSize: 200, MaxSize: 420}, func() {
-			ui.Column(c).Padding(16).Gap(6).Children(func() {
-				ui.Text(c, "Details").FontWeight(600)
-				ui.Text(c, "Participants, files and pinned messages.").TextColor(tk.TextSecondary)
+		layout.DraggablePanel(ui.NewSignal(float32(260)), ui.NewSignal(true), layout.DraggablePanelProps{MinSize: 200, MaxSize: 420}, func() {
+			ui.Column().Style(s.Padding(16), s.Gap(6)).Children(func() {
+				ui.Text("Details").Style(s.FontWeight(600))
+
+				ui.Text("Participants, files and pinned messages.").Style(s.TextColor(tk.TextSecondary))
 			})
 		})
 	})
 }
 
-func frame(c *ui.Context, tk *theme.Tokens, children func()) {
-	ui.Row(c).AlignSelf(ui.Stretch).Height(260).AlignItems(ui.Stretch).
-		Radius(tk.BorderRadiusLG).Border(1, tk.FillBorder()).Clip().Children(children)
+func frame(tk *theme.Tokens, children func()) {
+	ui.Row().Style(s.AlignSelf(s.Stretch), s.Height(260), s.Align(s.Stretch), s.Radius(tk.BorderRadiusLG), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Overflow(s.Clip)).Children(children)
 }

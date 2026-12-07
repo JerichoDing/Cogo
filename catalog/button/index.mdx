@@ -11,7 +11,7 @@ import basic from './basic.go?raw';
 import sizes from './sizes.go?raw';
 import variants from './variants.go?raw';
 
-`action.Button` draws a button and returns MyGo's `ui.Element`, so `Clicked()`, `Disabled()` and any style call keep working after it.
+`action.Button` returns a MyGo element. Register its action with `OnClick`, bind its availability with `Disabled`, and apply layout with `Style`.
 
 ## Basic Usage
 

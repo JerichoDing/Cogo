@@ -31,8 +31,14 @@ func PickFiles(o PickOptions) ([]File, error) {
 		default:
 		}
 	}
-	onChange := js.FuncOf(func(js.Value, []js.Value) any { send(input.Get("files")); return nil })
-	onCancel := js.FuncOf(func(js.Value, []js.Value) any { send(js.Null()); return nil })
+	onChange := js.FuncOf(func(js.Value, []js.Value) any {
+		send(input.Get("files"))
+		return nil
+	})
+	onCancel := js.FuncOf(func(js.Value, []js.Value) any {
+		send(js.Null())
+		return nil
+	})
 	defer onChange.Release()
 	defer onCancel.Release()
 	input.Call("addEventListener", "change", onChange)
@@ -65,7 +71,10 @@ func readBlob(blob js.Value) ([]byte, error) {
 		err error
 	}
 	ch := make(chan result, 1)
-	then := js.FuncOf(func(_ js.Value, args []js.Value) any { ch <- result{buf: args[0]}; return nil })
+	then := js.FuncOf(func(_ js.Value, args []js.Value) any {
+		ch <- result{buf: args[0]}
+		return nil
+	})
 	fail := js.FuncOf(func(_ js.Value, args []js.Value) any {
 		ch <- result{err: errors.New(args[0].Call("toString").String())}
 		return nil

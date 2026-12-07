@@ -5,8 +5,8 @@ package field
 import (
 	"strings"
 
-	"github.com/egoist/mygo"
 	"github.com/JerichoDing/cogo/pkg/internal/l10n"
+	"github.com/egoist/mygo"
 )
 
 // PickFiles shows the system's open dialog for o and returns the files chosen, nil when canceled.

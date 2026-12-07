@@ -3,9 +3,10 @@ package field
 import (
 	"strings"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/JerichoDing/cogo/pkg/motion"
 	"github.com/JerichoDing/cogo/pkg/theme"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 type AutoCompleteOption struct {
@@ -33,61 +34,51 @@ type AutoCompleteProps struct {
 }
 
 // AutoComplete is an Input that suggests p.Options below it as the user types, matching what was
-// typed, and writes the one chosen into *value. It returns the text input.
-func AutoComplete(c *ui.Context, value *string, p AutoCompleteProps) ui.Element {
-	tk := theme.TokensOf(c)
-	root := fieldRow(c, tk, p.Size).Gap(8)
-	var input ui.Element
+// typed, and writes the one chosen into value. It returns the text input.
+func AutoComplete(value *ui.Signal[string], p AutoCompleteProps) *ui.TextInputElement {
+	tk := theme.SurfaceTokens()
+	root := fieldRow(tk, p.Size).Style(s.Gap(8))
+	var input *ui.TextInputElement
 	root.Children(func() {
-		affix(c, tk, p.Prefix)
-		cb := ui.ComboboxBase(c, value)
-		input = cb.Input.Grow(1).MinWidth(0).FocusRing(false).
-			Placeholder(p.Placeholder).PlaceholderColor(tk.TextPlaceholder)
-		q := strings.ToLower(strings.TrimSpace(*value))
-		var shown []AutoCompleteOption
-		for _, o := range p.Options {
-			if q == "" || !cb.Filtering() || strings.Contains(strings.ToLower(o.Value), q) || strings.Contains(strings.ToLower(o.Label), q) {
-				shown = append(shown, o)
-			}
-		}
-		if len(shown) > 0 || p.EmptyText != "" {
+		affix(tk, p.Prefix)
+		cb := ui.ComboboxBase(value)
+		input = cb.Input.Placeholder(p.Placeholder)
+		input.Style(s.Grow(1), s.MinWidth(0), s.PlaceholderColor(tk.TextPlaceholder)).FocusRing(false)
+		cb.Popup(func(panel ui.Element) {
 			field, at := root.Bounds(), input.Bounds()
-			cb.Popup(func(panel ui.Element) {
-				panel.Margin(8, 0, 0, field.X-at.X).Padding(4).Radius(tk.BorderRadius).MinWidth(field.W).MaxHeight(256).
-					Background(tk.BgElevated).Transition(motion.Popup()).AttachedOrigin()
-				tk.Elevate(panel, theme.BoxShadowSecondary)
-				panel.Children(func() {
-					if len(shown) == 0 {
-						ui.Text(c, p.EmptyText).FontSize(14).TextColor(tk.TextTertiary).Padding(6, 12)
-					}
-					for _, o := range shown {
-						completeOption(c.Key(o.Value), tk, cb, o)
+			panel.Style(s.Translate(field.X-at.X, 0), s.Padding(4), s.Radius(tk.BorderRadius), s.MinWidth(field.W), s.MaxHeight(256), s.Background(tk.BgElevated), motion.Popup())
+			tk.Elevate(panel, theme.BoxShadowSecondary)
+			panel.Children(func() {
+				ui.Dynamic(func() {
+					q := strings.ToLower(strings.TrimSpace(cb.Filter()))
+					for _, o := range p.Options {
+						if q == "" || strings.Contains(strings.ToLower(o.Value), q) || strings.Contains(strings.ToLower(o.Label), q) {
+							completeOption(tk, cb, o)
+						}
 					}
 				})
+				if p.EmptyText != "" {
+					cb.Empty(func() { ui.Text(p.EmptyText).Style(s.FontSize(14), s.TextColor(tk.TextTertiary), s.Padding(6, 12)) })
+				}
 			})
-		}
-		if v, ok := cb.Chosen(); ok {
-			*value = v
-		}
+		})
 	})
-	styleField(root, tk, p.Variant, false, input.Focused())
+	styleField(root, p.Variant, nil, input.Focused)
 	return input
 }
 
-func completeOption(c *ui.Context, tk *theme.Tokens, cb ui.ComboboxParts, o AutoCompleteOption) {
-	item := cb.Item(o.Value).Disabled(o.Disabled).Padding(6, 12).MinHeight(32).AlignItems(ui.Center).
-		Radius(tk.BorderRadiusSM).AlignSelf(ui.Stretch).FontSize(14).TextColor(tk.Text).Transition(optionTransition)
+func completeOption(tk *theme.Tokens, cb *ui.ComboboxParts, o AutoCompleteOption) {
+	item := cb.Item(o.Value).Disabled(o.Disabled).Style(s.Padding(6, 12), s.MinHeight(32), s.Align(s.Center), s.Radius(tk.BorderRadiusSM), s.AlignSelf(s.Stretch), s.FontSize(14), s.TextColor(tk.Text), optionTransition)
 	switch {
 	case o.Disabled:
-		item.TextColor(tk.TextDisabled).Cursor(ui.CursorNotAllowed)
-	case item.Highlighted():
-		item.Background(tk.FillTertiary).Cursor(ui.CursorPointer)
+		item.Style(s.TextColor(tk.TextDisabled), s.Cursor(s.CursorNotAllowed))
+
 	default:
-		item.Cursor(ui.CursorPointer)
+		item.Style(s.Cursor(s.CursorPointer), s.Checked(s.Background(tk.FillTertiary)))
 	}
 	label := o.Label
 	if label == "" {
 		label = o.Value
 	}
-	item.Children(func() { ui.Text(c, label).Grow(1).SingleLine() })
+	item.Children(func() { ui.Text(label).Style(s.Grow(1), s.SingleLine(true)) })
 }

@@ -4,37 +4,38 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/JerichoDing/cogo/pkg/internal/testkit"
 	"github.com/JerichoDing/cogo/pkg/theme"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 var (
-	green = ui.RGB(30, 200, 60)
-	blue  = ui.RGB(40, 60, 220)
+	green = style.RGB(30, 200, 60)
+	blue  = style.RGB(40, 60, 220)
 )
 
 func galleryTester() *ui.Tester {
 	srcs := []ui.ImageSource{solidOf(400, 200, red), solidOf(400, 200, green), solidOf(400, 200, blue)}
 	names := []string{"one", "two", "three"}
-	return ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Padding(40).Children(func() {
-			ImageGroup(c, func(g *ImageGallery) {
+	return ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(style.Padding(40)).Children(func() {
+			ImageGroup(func(g *ImageGallery) {
 				for i, src := range srcs {
-					Image(c.Key(i), src, ImageProps{Size: 80, Gallery: g}).Label(names[i])
+					Image(src, ImageProps{Size: 80, Gallery: g}).Label(names[i])
 				}
-			}).Row().Gap(8)
+			}).Style(style.Direction(style.Horizontal), style.Gap(8))
 		})
 	}, winW, winH)
 }
 
-func previewColor(tt *ui.Tester) ui.Color { return testkit.PixelAt(tt, winW, 400, 300) }
+func previewColor(tt *ui.Tester) style.Color { return testkit.PixelAt(tt, winW, 400, 300) }
 
 func TestImageGroupSwitchesBetweenImages(t *testing.T) {
 	tt := galleryTester()
 	two, _ := tt.Find("two")
-	tt.ClickAt(two.X+40, two.Y+40)
+	tt.ClickAt(ui.Point{X: two.X + 40, Y: two.Y + 40})
 	tt.Advance(time.Second)
 	tt.Frame()
 	if !tt.HasText("2 / 3") || !testkit.Near(previewColor(tt), green) {
@@ -108,3 +109,38 @@ func TestImagePreviewDownload(t *testing.T) {
 }
 
 func tk() *theme.Tokens { return theme.Light() }
+
+func TestImageGroupFollowsMountedThumbnails(t *testing.T) {
+	showFirst := ui.NewSignal(true)
+	first, second := solidOf(80, 80, red), solidOf(80, 80, green)
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ImageGroup(func(g *ImageGallery) {
+			ui.Show(showFirst, func() {
+				Image(first, ImageProps{Size: 80, Gallery: g, Alt: "first"})
+			})
+			Image(second, ImageProps{Size: 80, Gallery: g, Alt: "second"})
+		}).Style(style.Direction(style.Horizontal))
+	}, winW, winH)
+	tt.Click("second")
+	tt.Advance(time.Second)
+	if !tt.HasText("2 / 2") {
+		t.Fatalf("expected both thumbnails in the gallery: %q", tt.Texts())
+	}
+	showFirst.Set(false)
+	tt.Frame()
+	if tt.HasText("2 / 2") || !testkit.Near(previewColor(tt), green) {
+		t.Fatalf("removing a sibling changed the active image or its count: %q", tt.Texts())
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Advance(time.Second)
+	showFirst.Set(true)
+	tt.Frame()
+	tt.Click("first")
+	tt.Advance(time.Second)
+	showFirst.Set(false)
+	tt.Advance(time.Second)
+	if _, open := previewBox(t, tt); open {
+		t.Fatal("removed thumbnail left its preview open")
+	}
+}

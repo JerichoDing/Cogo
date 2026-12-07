@@ -1,0 +1,31 @@
+.cogo-api,
+.cogo-demo {
+  --cogo-text: #37352f;
+  --cogo-muted: #696862;
+  --cogo-canvas: #fff;
+  --cogo-rule: #e9e9e6;
+  --cogo-link: #246aa0;
+}
+
+[data-theme='dark'] :is(.cogo-api, .cogo-demo) {
+  --cogo-text: #e6e5e2;
+  --cogo-muted: #a6a5a1;
+  --cogo-canvas: #191919;
+  --cogo-rule: #343433;
+  --cogo-link: #75b6e7;
+}
+
+.cogo-api > div {
+  display: grid;
+  grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr);
+  gap: .25rem 1.5rem;
+  padding-block: .875rem;
+  border-block-start: 1px solid var(--cogo-rule);
+}
+
+.cogo-api code { overflow-wrap: anywhere; }
+
+@media (max-width: 560px) {
+  .cogo-api > div { grid-template-columns: minmax(0, 1fr); }
+  .cogo-demo header { flex-wrap: wrap; }
+}

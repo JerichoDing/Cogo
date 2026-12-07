@@ -4,8 +4,9 @@ import (
 	"time"
 	"unicode/utf16"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/JerichoDing/cogo/pkg/theme"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 type AgentShape int
@@ -67,7 +68,7 @@ type AgentAvatarProps struct {
 	// its own.
 	Shape       AgentShape
 	Color       AgentColor
-	CustomColor ui.Color
+	CustomColor s.Color
 	// Size is the width and height: 40 DIPs when zero.
 	Size float32
 	// State is what the agent is doing, which its eyes and pose show.
@@ -109,8 +110,8 @@ func agentTraits(seed string) agentTrait {
 	}
 }
 
-func agentColor(tk *theme.Tokens, c AgentColor) ui.Color {
-	pick := func(light, dark ui.Color) ui.Color {
+func agentColor(tk *theme.Tokens, c AgentColor) s.Color {
+	pick := func(light, dark s.Color) s.Color {
 		if tk.Dark {
 			return dark
 		}
@@ -134,8 +135,8 @@ func agentColor(tk *theme.Tokens, c AgentColor) ui.Color {
 }
 
 var (
-	agentSclera = ui.Hex("#fff8f6")
-	agentPupil  = ui.Hex("#080808")
+	agentSclera = s.Hex("#fff8f6")
+	agentPupil  = s.Hex("#080808")
 )
 
 var stillGaze = map[AgentState][2]float32{
@@ -146,8 +147,7 @@ var thoughtDots = [3][3]float32{{0, 8, 8.5}, {12, 2, 6.5}, {20, -5, 4.5}}
 
 // AgentAvatar draws a flat silhouette with expressive eyes, its
 // shape, color and lean seeded by its name, its eyes and pose showing its State.
-func AgentAvatar(c *ui.Context, p AgentAvatarProps) ui.Element {
-	tk := theme.TokensOf(c)
+func AgentAvatar(p AgentAvatarProps) ui.Element {
 	size := p.Size
 	if size <= 0 {
 		size = 40
@@ -164,24 +164,31 @@ func AgentAvatar(c *ui.Context, p AgentAvatarProps) ui.Element {
 	if colorKey == AgentColorSeeded {
 		colorKey = tr.color
 	}
-	body := p.CustomColor
-	if body == (ui.Color{}) {
-		body = agentColor(tk, colorKey)
-	}
+
 	lean := tr.tilt
 	if p.NoTilt {
 		lean = 0
 	}
-	d := agentDrawing{g: agentGeometry(shape), state: p.State, body: body, bg: tk.BgContainer,
-		badge: tk.Error, mark: tk.TextLightSolid, lean: lean, small: size <= 24, animated: p.Animated, phase: tr.phase}
-	root := ui.Box(c).Size(size, size).Shrink(0)
+	d := agentDrawing{g: agentGeometry(shape), state: p.State, lean: lean, small: size <= 24, animated: p.Animated, phase: tr.phase}
+	root := ui.Box().Style(s.Width(size), s.Height(size), s.NoShrink(true))
 	if p.Name != "" {
 		root.Role(ui.RoleImage).Label(p.Name)
 	}
+	ui.Effect(func() {
+		tk := theme.TokensOf()
+		d.body = p.CustomColor
+		if d.body == (s.Color{}) {
+			d.body = agentColor(tk, colorKey)
+		}
+		d.bg, d.badge, d.mark = tk.BgContainer, tk.Error, tk.TextLightSolid
+		root.Repaint()
+	})
 	return root.Draw(func(pt *ui.Painter, r ui.Rect) {
-		if d.animated {
+		frame := d
+		frame.animated = d.animated && !pt.ReduceMotion()
+		if frame.animated {
 			pt.AnimationFrame()
 		}
-		d.paint(pt, r, pt.Now())
+		frame.paint(pt, r, pt.Now())
 	})
 }

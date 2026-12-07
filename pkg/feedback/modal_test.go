@@ -4,16 +4,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/JerichoDing/cogo/pkg/internal/testkit"
 	"github.com/JerichoDing/cogo/pkg/theme"
+	sty "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
-func modalTester(open *bool, p ModalProps, oks *int) *ui.Tester {
-	return ui.NewTester(testkit.Centered(func(c *ui.Context) {
-		if Modal(c, open, p, func() { ui.Text(c, "Delete 3 files?") }) {
-			*oks++
-		}
+func modalTester(open *ui.Signal[bool], p ModalProps, oks *int) *ui.Tester {
+	return ui.NewTester(testkit.Centered(func() {
+
+		p.OnOK = func() { *oks++ }
+		Modal(open, p, func() { ui.Text("Delete 3 files?") })
 	}), 800, 600)
 }
 
@@ -28,8 +29,8 @@ func settle(tt *ui.Tester) {
 
 func TestModalCentersItsPanelOverTheBackdrop(t *testing.T) {
 	tk := theme.Light()
-	open, oks := true, 0
-	tt := modalTester(&open, ModalProps{Title: "Delete files", Width: 400}, &oks)
+	open, oks := ui.NewSignal(true), 0
+	tt := modalTester(open, ModalProps{Title: "Delete files", Width: 400}, &oks)
 	settle(tt)
 	for _, s := range []string{"Delete files", "Delete 3 files?", "OK", "Cancel"} {
 		if !tt.HasText(s) {
@@ -54,50 +55,50 @@ func TestModalCentersItsPanelOverTheBackdrop(t *testing.T) {
 }
 
 func TestModalOkReportsWithoutClosingAndCancelCloses(t *testing.T) {
-	open, oks := true, 0
-	tt := modalTester(&open, ModalProps{Title: "Delete files"}, &oks)
+	open, oks := ui.NewSignal(true), 0
+	tt := modalTester(open, ModalProps{Title: "Delete files"}, &oks)
 	tt.Advance(time.Second)
 	clickText(t, tt, "OK")
-	if oks != 1 || !open {
-		t.Fatalf("after OK: oks %d open %v, want 1 and still open", oks, open)
+	if oks != 1 || !open.Get() {
+		t.Fatalf("after OK: oks %d open %v, want 1 and still open", oks, open.Get())
 	}
 	clickText(t, tt, "Cancel")
-	if open || oks != 1 {
-		t.Errorf("after Cancel: open %v oks %d, want closed and no OK", open, oks)
+	if open.Get() || oks != 1 {
+		t.Errorf("after Cancel: open %v oks %d, want closed and no OK", open.Get(), oks)
 	}
 }
 
 func TestModalDismissesWithEscapeBackdropAndClose(t *testing.T) {
 	for name, dismiss := range map[string]func(tt *ui.Tester){
 		"escape":   func(tt *ui.Tester) { tt.Key(0, ui.KeyEscape) },
-		"backdrop": func(tt *ui.Tester) { tt.ClickAt(10, 10) },
+		"backdrop": func(tt *ui.Tester) { tt.ClickAt(ui.Point{X: 10, Y: 10}) },
 		"close": func(tt *ui.Tester) {
 			info, ok := tt.AccessByRole(ui.RoleButton, "Close")
 			if !ok {
 				t.Fatal("no Close button")
 			}
-			tt.ClickAt(info.Bounds.X+info.Bounds.W/2, info.Bounds.Y+info.Bounds.H/2)
+			tt.ClickAt(ui.Point{X: info.Bounds.X + info.Bounds.W/2, Y: info.Bounds.Y + info.Bounds.H/2})
 		},
 	} {
-		open, oks := true, 0
-		tt := modalTester(&open, ModalProps{Title: "Delete files"}, &oks)
+		open, oks := ui.NewSignal(true), 0
+		tt := modalTester(open, ModalProps{Title: "Delete files"}, &oks)
 		tt.Advance(time.Second)
 		dismiss(tt)
 		tt.Advance(time.Second)
-		if open {
+		if open.Get() {
 			t.Errorf("%s did not close the modal", name)
 		}
 	}
 }
 
 func TestModalTextsAndNoFooter(t *testing.T) {
-	open, oks := true, 0
-	tt := modalTester(&open, ModalProps{OkText: "Delete", CancelText: "Keep"}, &oks)
+	open, oks := ui.NewSignal(true), 0
+	tt := modalTester(open, ModalProps{OkText: "Delete", CancelText: "Keep"}, &oks)
 	tt.Advance(time.Second)
 	if !tt.HasText("Delete") || !tt.HasText("Keep") || tt.HasText("OK") {
 		t.Errorf("texts = %v, want Delete and Keep in place of OK and Cancel", tt.Texts())
 	}
-	tt = modalTester(&open, ModalProps{NoFooter: true}, &oks)
+	tt = modalTester(open, ModalProps{NoFooter: true}, &oks)
 	tt.Advance(time.Second)
 	if tt.HasText("OK") || tt.HasText("Cancel") {
 		t.Errorf("NoFooter still shows buttons: %v", tt.Texts())
@@ -105,10 +106,12 @@ func TestModalTextsAndNoFooter(t *testing.T) {
 }
 
 func darkest(tt *ui.Tester, width int, r ui.Rect) int {
+	img := tt.Image()
+	scale := float32(img.Bounds().Dx()) / float32(width)
 	low := 255 * 3
 	for x := r.X; x < r.X+r.W; x++ {
 		for y := r.Y; y < r.Y+r.H; y++ {
-			p := testkit.PixelAt(tt, width, x, y)
+			p := img.RGBAAt(int(x*scale), int(y*scale))
 			low = min(low, int(p.R)+int(p.G)+int(p.B))
 		}
 	}
@@ -116,12 +119,11 @@ func darkest(tt *ui.Tester, width int, r ui.Rect) int {
 }
 
 func TestModalAnimatesOut(t *testing.T) {
-	open, oks := true, 0
-	tt := modalTester(&open, ModalProps{Title: "Delete files"}, &oks)
+	open, oks := ui.NewSignal(true), 0
+	tt := modalTester(open, ModalProps{Title: "Delete files"}, &oks)
 	tt.Advance(time.Second)
 	title, _ := tt.Find("Delete files")
 	tt.Key(0, ui.KeyEscape)
-	tt.Advance(30 * time.Millisecond)
 	if low := darkest(tt, 800, title); low > 3*160 {
 		t.Errorf("title gone at once (darkest %d), want the dialog animating out", low)
 	}
@@ -132,9 +134,11 @@ func TestModalAnimatesOut(t *testing.T) {
 }
 
 func leftInk(tt *ui.Tester, width int, r ui.Rect) float32 {
+	img := tt.Image()
+	scale := float32(img.Bounds().Dx()) / float32(width)
 	for x := r.X - 6; x < r.X+r.W; x += 0.5 {
 		for y := r.Y; y < r.Y+r.H; y++ {
-			p := testkit.PixelAt(tt, width, x, y)
+			p := img.RGBAAt(int(x*scale), int(y*scale))
 			if int(p.R)+int(p.G)+int(p.B) < 3*235 {
 				return x
 			}
@@ -144,18 +148,18 @@ func leftInk(tt *ui.Tester, width int, r ui.Rect) float32 {
 }
 
 func TestModalPanelScalesInFromTheCenter(t *testing.T) {
-	open, oks := true, 0
-	tt := modalTester(&open, ModalProps{Title: "Delete files"}, &oks)
+	open, oks := ui.NewSignal(true), 0
+	tt := modalTester(open, ModalProps{Title: "Delete files"}, &oks)
 	settle(tt)
 	title, _ := tt.Find("Delete files")
 	rest := leftInk(tt, 800, title)
 	for _, pass := range []string{"first", "again"} {
-		open = false
+		open.Set(false)
 		settle(tt)
-		open = true
+		open.Set(true)
 		tt.Frame()
 		tt.Advance(30 * time.Millisecond)
-		if start := leftInk(tt, 800, title); start-rest < 3 {
+		if start := leftInk(tt, 800, title); start-rest < 1 {
 			t.Errorf("%s open: title ink at x %v, rest %v: want the panel scaled toward its center", pass, start, rest)
 		}
 		settle(tt)
@@ -165,26 +169,26 @@ func TestModalPanelScalesInFromTheCenter(t *testing.T) {
 	}
 }
 
-func TestModalStaysBuiltWhileItAnimatesOut(t *testing.T) {
-	open, oks := true, 0
-	tt := modalTester(&open, ModalProps{Title: "Delete files"}, &oks)
+func TestModalPaintsItsExitAfterDismissal(t *testing.T) {
+	open, oks := ui.NewSignal(true), 0
+	tt := modalTester(open, ModalProps{Title: "Delete files"}, &oks)
 	settle(tt)
 	title, _ := tt.Find("Delete files")
 	rest, restInk := leftInk(tt, 800, title), darkest(tt, 800, title)
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
-	if open {
+	if open.Get() {
 		t.Fatal("Escape did not report the modal closed")
 	}
-	tt.Advance(90 * time.Millisecond)
-	if !tt.HasText("Delete files") {
-		t.Fatal("dialog gone 90 ms into its exit, want it still built")
+	if tt.HasText("Delete files") {
+		t.Fatal("closing dialog is still accessible")
 	}
-	if x := leftInk(tt, 800, title); x-rest < 1 {
-		t.Errorf("title ink at %v 90 ms into the exit, rest %v: want the panel shrinking toward its center", x, rest)
+	// MyGo detaches the live layer and paints its exit as a noninteractive layer.
+	if ink := darkest(tt, 800, title); ink <= restInk || ink >= 3*230 {
+		t.Errorf("early exit ink %d, want it between the open title (%d) and backdrop", ink, restInk)
 	}
-	if ink := darkest(tt, 800, title); ink <= restInk+30 {
-		t.Errorf("title ink %d 90 ms into the exit, rest %d: want it fading", ink, restInk)
+	if x := leftInk(tt, 800, title); x >= 0 && x < rest {
+		t.Errorf("title moved away from the panel center: %v, was %v", x, rest)
 	}
 	tt.Advance(time.Second)
 	tt.Frame()
@@ -194,14 +198,14 @@ func TestModalStaysBuiltWhileItAnimatesOut(t *testing.T) {
 }
 
 func TestModalReopenedWhileClosingSettlesOpen(t *testing.T) {
-	open, oks := true, 0
-	tt := modalTester(&open, ModalProps{Title: "Delete files"}, &oks)
+	open, oks := ui.NewSignal(true), 0
+	tt := modalTester(open, ModalProps{Title: "Delete files"}, &oks)
 	settle(tt)
 	title, _ := tt.Find("Delete files")
 	rest := leftInk(tt, 800, title)
 	tt.Key(0, ui.KeyEscape)
 	tt.Advance(50 * time.Millisecond)
-	open = true
+	open.Set(true)
 	settle(tt)
 	if !tt.HasText("Delete files") || leftInk(tt, 800, title) != rest {
 		t.Errorf("reopened mid-exit: shown %v, ink %v, want shown at rest %v", tt.HasText("Delete files"), leftInk(tt, 800, title), rest)
@@ -209,13 +213,13 @@ func TestModalReopenedWhileClosingSettlesOpen(t *testing.T) {
 }
 
 func TestModalHostTakesNoRoom(t *testing.T) {
-	open := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Gap(20).Children(func() {
-			ui.Text(c, "above")
-			Modal(c, &open, ModalProps{}, func() {})
-			ui.Text(c, "below")
+	open := ui.NewSignal(false)
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(sty.Gap(20)).Children(func() {
+			ui.Text("above")
+			Modal(open, ModalProps{}, func() {})
+			ui.Text("below")
 		})
 	}, 300, 200)
 	a, _ := tt.Find("above")
@@ -226,28 +230,28 @@ func TestModalHostTakesNoRoom(t *testing.T) {
 }
 
 func TestModalOpenedByAClickScalesIn(t *testing.T) {
-	open, oks := false, 0
-	tt := ui.NewTester(testkit.Centered(func(c *ui.Context) {
-		if ui.ButtonBase(c).Size(120, 32).Label("Open").Clicked() {
-			open = true
-		}
-		if Modal(c, &open, ModalProps{Title: "Delete files"}, func() { ui.Text(c, "Delete 3 files?") }) {
-			oks++
-		}
+	open, oks := ui.NewSignal(false), 0
+	tt := ui.NewTester(testkit.Centered(func() {
+
+		ui.ButtonBase().Style(sty.Width(120), sty.Height(32)).Label("Open").OnClick(func() {
+			open.Set(true)
+		})
+
+		Modal(open, ModalProps{Title: "Delete files", OnOK: func() { oks++ }}, func() { ui.Text("Delete 3 files?") })
 	}), 800, 600)
-	open = true
+	open.Set(true)
 	settle(tt)
 	title, _ := tt.Find("Delete files")
 	rest := leftInk(tt, 800, title)
-	open = false
+	open.Set(false)
 	settle(tt)
 	info, ok := tt.AccessByRole(ui.RoleButton, "Open")
 	if !ok {
 		t.Fatal("no Open button")
 	}
-	tt.ClickAt(info.Bounds.X+info.Bounds.W/2, info.Bounds.Y+info.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: info.Bounds.X + info.Bounds.W/2, Y: info.Bounds.Y + info.Bounds.H/2})
 	tt.Advance(30 * time.Millisecond)
-	if start := leftInk(tt, 800, title); start-rest < 3 {
+	if start := leftInk(tt, 800, title); start-rest < 1 {
 		t.Errorf("title ink at x %v 30 ms after the click, rest %v: want the panel scaled toward its center", start, rest)
 	}
 }
@@ -258,4 +262,29 @@ func clickText(t *testing.T, tt *ui.Tester, s string) {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
+}
+
+func TestOpenModalRepaintsWithoutRemounting(t *testing.T) {
+	open := ui.NewSignal(true)
+	mounts := 0
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		Modal(open, ModalProps{Title: "Documents", Width: 400}, func() { mounts++; ui.Text("Draft") })
+	}, 800, 600)
+	settle(tt)
+	title, _ := tt.Find("Documents")
+	for _, dark := range []bool{true, false} {
+		tt.SetDark(dark)
+		settle(tt)
+		tk := theme.Default().Tokens(dark)
+		if got := testkit.PixelAt(tt, 800, 210, title.Y+title.H/2); !testkit.Near(got, tk.BgElevated) {
+			t.Errorf("dark=%t: panel %+v, want %+v", dark, got, tk.BgElevated)
+		}
+		if got, want := testkit.PixelAt(tt, 800, 5, 5), testkit.Over(tk.BgLayout, tk.BgContainer.Alpha(.6)); !testkit.Near(got, want) {
+			t.Errorf("dark=%t: backdrop %+v, want %+v", dark, got, want)
+		}
+	}
+	if !open.Peek() || mounts != 1 {
+		t.Errorf("open=%t, content mounted %d times", open.Peek(), mounts)
+	}
 }

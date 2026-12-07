@@ -1,3 +1,5 @@
+import './workspace.css';
+
 import { ActionIcon, SyntaxHighlighter } from '@lobehub/ui';
 import { Code2, Copy, ExternalLink } from 'lucide-react';
 import { type CSSProperties, useState } from 'react';
@@ -14,19 +16,18 @@ interface GoDemoProps {
 }
 
 const frame: CSSProperties = {
-  backgroundColor: 'var(--docs-surface-raised)',
-  borderColor: 'var(--docs-border-default)',
-  borderRadius: 'var(--docs-radius-lg)',
+  backgroundColor: 'var(--cogo-canvas)',
+  borderColor: 'var(--cogo-rule)',
+  borderRadius: 8,
   borderStyle: 'solid',
   borderWidth: 1,
-  boxShadow: 'var(--docs-shadow-control)',
   marginBlock: '1.75rem',
   overflow: 'hidden',
 };
 
 const caption: CSSProperties = {
   alignItems: 'center',
-  borderBlockEnd: '1px solid var(--docs-border-subtle)',
+  borderBlockEnd: '1px solid var(--cogo-rule)',
   display: 'flex',
   gap: '0.5rem',
   minHeight: '2.25rem',
@@ -35,7 +36,7 @@ const caption: CSSProperties = {
 };
 
 const captionTitle: CSSProperties = {
-  color: 'var(--docs-text-primary)',
+  color: 'var(--cogo-text)',
   fontSize: '0.8438rem',
   fontWeight: 620,
   letterSpacing: '-0.01em',
@@ -49,7 +50,7 @@ const rebuilding: CSSProperties = {
 
 const buildError: CSSProperties = {
   backdropFilter: 'blur(6px)',
-  background: 'color-mix(in srgb, var(--docs-surface-raised) 92%, transparent)',
+  background: 'color-mix(in srgb, var(--cogo-canvas) 92%, transparent)',
   color: 'var(--lobe-color-error)',
   fontFamily: 'var(--docs-font-mono)',
   fontSize: '0.75rem',
@@ -69,7 +70,7 @@ export function GoDemo({ height, name, scrollable = false, source, title }: GoDe
   const frameSrc = reload.version > 0 ? `${src}&v=${reload.version}` : src;
 
   return (
-    <section aria-label={title} data-demo-layout="go" data-toc-ignore="" style={frame}>
+    <section className="cogo-demo" aria-label={title} data-demo-layout="go" data-toc-ignore="" style={frame}>
       <header style={caption}>
         <p style={captionTitle}>{title}</p>
         {reload.building ? <span style={rebuilding}>Rebuilding…</span> : null}

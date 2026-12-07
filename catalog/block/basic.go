@@ -3,36 +3,40 @@ package block
 import (
 	"strconv"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/JerichoDing/cogo/pkg/layout"
 	"github.com/JerichoDing/cogo/pkg/theme"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
-var clicks int
+func Basic() {
+	clicks := ui.NewSignal(0)
 
-func Basic(c *ui.Context) {
-	tk := theme.TokensOf(c)
+	tk := theme.SurfaceTokens()
 	card := func(title string, p layout.BlockProps) {
-		b := layout.Block(c.Key(title), p).Size(160, 96).Padding(16).Gap(4)
+
+		b := layout.Block(p).Style(s.Width(160), s.Height(96), s.Padding(16), s.Gap(4))
 		b.Children(func() {
-			ui.Text(c, title).FontWeight(500)
-			ui.Text(c, "Block surface").FontSize(12).TextColor(tk.TextSecondary)
+			ui.Text(title).Style(s.FontWeight(500))
+
+			ui.Text("Block surface").Style(s.FontSize(12), s.TextColor(tk.TextSecondary))
 		})
-		if b.Clicked() {
-			clicks++
+		if p.Clickable {
+			b.OnClick(func() { clicks.Set(clicks.Peek() + 1) })
 		}
 	}
-	ui.Column(c).Gap(16).AlignItems(ui.Center).Children(func() {
-		ui.Row(c).Gap(16).Children(func() {
+	ui.Column().Style(s.Gap(16), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Gap(16)).Children(func() {
 			card("Filled", layout.BlockProps{})
 			card("Outlined", layout.BlockProps{Variant: layout.BlockOutlined})
 			card("Borderless", layout.BlockProps{Variant: layout.BlockBorderless})
 		})
-		ui.Row(c).Gap(16).Children(func() {
+		ui.Row().Style(s.Gap(16)).Children(func() {
 			card("Clickable", layout.BlockProps{Clickable: true})
 			card("Outlined click", layout.BlockProps{Variant: layout.BlockOutlined, Clickable: true})
 			card("Shadow", layout.BlockProps{Variant: layout.BlockOutlined, Shadow: true})
 		})
-		ui.Text(c, "Clicks: "+strconv.Itoa(clicks)).TextColor(tk.TextSecondary)
+
+		ui.Text(func() string { return "Clicks: " + strconv.Itoa(clicks.Get()) }).Style(s.TextColor(tk.TextSecondary))
 	})
 }

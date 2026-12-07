@@ -18,7 +18,7 @@ const firstReply = "Every component on this page is drawn on the GPU by **MyGo**
 	"- One small binary per platform, cross-compiled without cgo\n" +
 	"- The same color, radius and type tokens as Cogo\n" +
 	"- This page runs that same Go code through WebAssembly\n\n" +
-	"```go\nfunc Hello(c *ui.Context) {\n\ttheme.Apply(c)\n\taction.Button(c, \"Hello\", action.ButtonProps{Variant: action.Primary})\n}\n```\n\n" +
+	"```go\nfunc Hello() {\n\ttheme.Apply()\n\taction.Button(\"Hello\", action.ButtonProps{Variant: action.Primary})\n}\n```\n\n" +
 	"Drag the side nav's edge, collapse it, or send a message. That is the whole app."
 
 var conversations = []conversation{

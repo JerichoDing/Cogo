@@ -3,10 +3,11 @@ package markdown
 import (
 	"time"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/JerichoDing/cogo/pkg/action"
 	"github.com/JerichoDing/cogo/pkg/markdown"
 	"github.com/JerichoDing/cogo/pkg/theme"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 const streamed = "Streaming fits a chat reply: text comes in at an **even pace**, each character fading in, and `half-written syntax` shows as it will most likely end.\n\n" +
@@ -15,49 +16,53 @@ const streamed = "Streaming fits a chat reply: text comes in at an **even pace**
 	"| Preset | Catch-up |\n| --- | --- |\n| Realtime | 40 ms |\n| Balanced | 120 ms |\n| Silky | 170 ms |\n\n" +
 	"That is the whole reply."
 
-type streamState struct {
-	start     time.Time
-	smoothing markdown.Smoothing
-	byWord    bool
-}
-
-func Stream(c *ui.Context) {
-	tk := theme.TokensOf(c)
-	root := ui.Column(c).Width(560).Height(600).Gap(12)
-	st := ui.Local(root, "stream", func() streamState { return streamState{} })
-	if st.start.IsZero() {
-		st.start = c.Now()
-	}
-	n := min(len(streamed), int(c.Now().Sub(st.start)/time.Millisecond)/12)
-	for n < len(streamed) && n > 0 && streamed[n]&0xC0 == 0x80 {
-		n++
-	}
-	done := n >= len(streamed)
-	if !done {
-		c.After(16 * time.Millisecond)
-	}
-	root.Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			if action.Button(c, "Restart", action.ButtonProps{Size: theme.Small}).Clicked() {
-				st.start = c.Now()
-			}
+func Stream() {
+	c := ui.Current()
+	tk := theme.SurfaceTokens()
+	restart := ui.NewSignal(0)
+	mode := ui.NewSignal(markdown.Balanced)
+	reset := func() { restart.Set(restart.Peek() + 1) }
+	ui.Column().Style(s.Width(560), s.Height(600), s.Gap(12)).Children(func() {
+		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+			action.Button("Restart", action.ButtonProps{Size: theme.Small}).OnClick(reset)
 			for i, name := range []string{"Balanced", "Realtime", "Silky"} {
-				variant := action.Default
-				if st.smoothing == markdown.Smoothing(i) {
-					variant = action.Primary
-				}
-				if action.Button(c.Key(name), name, action.ButtonProps{Size: theme.Small, Variant: variant}).Clicked() {
-					st.smoothing = markdown.Smoothing(i)
-					st.start = c.Now()
-				}
+				ui.DynamicOn(mode.Get, func(selected markdown.Smoothing) {
+					variant := action.Default
+					if selected == markdown.Smoothing(i) {
+						variant = action.Primary
+					}
+					action.Button(name, action.ButtonProps{Size: theme.Small, Variant: variant}).OnClick(func() { mode.Set(markdown.Smoothing(i)); reset() })
+				})
 			}
 		})
-		bubble := ui.Column(c).Padding(12, 16).Radius(tk.BorderRadiusLG).Background(tk.FillQuaternary)
-		bubble.Children(func() {
-			md := markdown.Markdown(c, streamed[:n], markdown.MarkdownProps{Variant: markdown.Chat, Animated: !done, Smoothing: st.smoothing})
-			if done && markdown.Revealed(md) {
-				ui.Text(c, "Done").FontSize(12).TextColor(tk.TextTertiary)
-			}
+		ui.Column().Style(s.Padding(12, 16), s.Radius(tk.BorderRadiusLG), s.Background(tk.FillQuaternary)).Children(func() {
+			ui.DynamicOn(restart.Get, func(_ int) {
+				src := ui.NewSignal("")
+				start := c.Now()
+				var cancel func()
+				var tick func()
+				tick = func() {
+					n := min(len(streamed), int(c.Now().Sub(start)/time.Millisecond)/12)
+					for n < len(streamed) && streamed[n]&0xC0 == 0x80 {
+						n++
+					}
+					src.Set(streamed[:n])
+					if n < len(streamed) {
+						cancel = c.After(16*time.Millisecond, tick)
+					}
+				}
+				cancel = c.After(16*time.Millisecond, tick)
+				ui.OnCleanup(func() {
+					if cancel != nil {
+						cancel()
+					}
+				})
+				done := func() bool { return len(src.Get()) == len(streamed) }
+				md := markdown.Markdown(src, markdown.MarkdownProps{Variant: markdown.Chat, Animated: true, Done: done, Smoothing: mode.Peek()})
+				ui.Show(func() bool { return done() && md.Revealed().Get() }, func() {
+					ui.Text("Done").Style(s.FontSize(12), s.TextColor(tk.TextTertiary))
+				})
+			})
 		})
 	})
 }

@@ -9,7 +9,7 @@ on:
       version:
         description: MyGo version to check
         required: true
-        default: v0.11.1
+        default: v1.0.0-beta.2
 
 permissions:
   contents: read
@@ -17,10 +17,6 @@ permissions:
 jobs:
   verify:
     runs-on: macos-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        version: ${{ github.event_name == 'workflow_dispatch' && fromJSON(format('[{0}]', toJSON(inputs.version))) || fromJSON('["v0.10.0", "pinned"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -28,7 +24,7 @@ jobs:
           go-version-file: go.mod
       - name: Test native components and build the WASM catalog
         env:
-          MYGO_VERSION: ${{ matrix.version }}
+          MYGO_VERSION: ${{ inputs.version || 'pinned' }}
         run: |
           if [ "$MYGO_VERSION" = pinned ]; then
             MYGO_VERSION=$(go list -m -f '{{.Version}}' github.com/egoist/mygo)

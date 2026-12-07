@@ -3,23 +3,24 @@ package theme
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
-func TestGeneratedTokensMatchCogo(t *testing.T) {
+func TestDefaultTokensMatchCogo(t *testing.T) {
 	cases := []struct {
 		name string
-		got  ui.Color
-		want ui.Color
+		got  s.Color
+		want s.Color
 	}{
-		{"light Text", Light().Text, ui.Hex("#1f1f1f")},
-		{"light BgContainer", Light().BgContainer, ui.Hex("#ffffff")},
-		{"light Fill", Light().Fill, ui.RGBA(0, 0, 0, 0.12)},
-		{"light Primary", Light().Primary, ui.Hex("#222222")},
-		{"dark Text", Dark().Text, ui.Hex("#e6e6e6")},
-		{"dark BgContainer", Dark().BgContainer, ui.Hex("#0d0d0d")},
-		{"dark FillSecondary", Dark().FillSecondary, ui.RGBA(255, 255, 255, 0.10)},
-		{"dark BgLayout", Dark().BgLayout, ui.Hex("#000000")},
+		{"light Text", Light().Text, s.Hex("#37352f")},
+		{"light BgContainer", Light().BgContainer, s.Hex("#ffffff")},
+		{"light Fill", Light().Fill, s.RGBA(0, 0, 0, 0.12)},
+		{"light Primary", Light().Primary, s.Hex("#37352f")},
+		{"dark Text", Dark().Text, s.Hex("#e6e5e2")},
+		{"dark BgContainer", Dark().BgContainer, s.Hex("#191919")},
+		{"dark FillSecondary", Dark().FillSecondary, s.RGBA(255, 255, 255, 0.10)},
+		{"dark BgLayout", Dark().BgLayout, s.Hex("#202020")},
 	}
 	for _, c := range cases {
 		if c.got != c.want {
@@ -28,13 +29,13 @@ func TestGeneratedTokensMatchCogo(t *testing.T) {
 	}
 }
 
-func TestGeneratedMetricsMatchCogo(t *testing.T) {
+func TestDefaultMetricsMatchCogo(t *testing.T) {
 	l := Light()
-	if l.BorderRadius != 8 || l.BorderRadiusSM != 6 || l.BorderRadiusLG != 12 {
-		t.Errorf("radii = %v/%v/%v, want 8/6/12", l.BorderRadius, l.BorderRadiusSM, l.BorderRadiusLG)
+	if l.BorderRadius != 4 || l.BorderRadiusSM != 4 || l.BorderRadiusLG != 8 {
+		t.Errorf("radii = %v/%v/%v, want 4/4/8", l.BorderRadius, l.BorderRadiusSM, l.BorderRadiusLG)
 	}
-	if l.FontSize != 14 || l.FontSizeSM != 12 {
-		t.Errorf("font sizes = %v/%v, want 14/12", l.FontSize, l.FontSizeSM)
+	if l.FontSize != 14 || l.FontSizeSM != 13 {
+		t.Errorf("font sizes = %v/%v, want 14/13", l.FontSize, l.FontSizeSM)
 	}
 }
 
@@ -62,9 +63,9 @@ func TestColorLookupByName(t *testing.T) {
 
 func TestTokensOfFollowsTheme(t *testing.T) {
 	var got *Tokens
-	tt := ui.NewTester(func(c *ui.Context) {
-		Apply(c)
-		got = TokensOf(c)
+	tt := ui.NewTester(func() {
+		Apply()
+		ui.Effect(func() { got = TokensOf() })
 	}, 100, 100)
 	if got == nil || got.Dark {
 		t.Fatalf("light: TokensOf = %+v", got)
@@ -78,20 +79,13 @@ func TestTokensOfFollowsTheme(t *testing.T) {
 
 func TestTokensOfResultIsACopy(t *testing.T) {
 	var first, second *Tokens
-	tt := ui.NewTester(func(c *ui.Context) {
-		Apply(c)
-		if first == nil {
-			first = TokensOf(c)
-			first.Text = ui.RGB(1, 2, 3)
-		} else {
-			second = TokensOf(c)
-		}
+	ui.NewTester(func() {
+		Apply()
+		first = TokensOf()
+		first.Text = s.RGB(1, 2, 3)
+		second = TokensOf()
 	}, 100, 100)
-	tt.Frame()
-	if second == nil {
-		t.Fatal("view built only once")
-	}
-	if second.Text != ui.Hex("#1f1f1f") {
+	if second.Text != s.Hex("#37352f") {
 		t.Errorf("mutating one TokensOf result changed the next: Text = %+v", second.Text)
 	}
 }
@@ -100,12 +94,12 @@ func TestPresetPaletteTokens(t *testing.T) {
 	l := Light()
 	cases := []struct {
 		name      string
-		got, want ui.Color
+		got, want s.Color
 	}{
-		{"Red", l.Red, ui.Hex("#f4416c")},
-		{"RedActive", l.RedActive, ui.Hex("#d6225d")},
-		{"RedFillTertiary", l.RedFillTertiary, ui.RGBA(255, 15, 15, 0.05)},
-		{"Gray", l.Gray, ui.Hex("#888888")},
+		{"Red", l.Red, s.Hex("#f4416c")},
+		{"RedActive", l.RedActive, s.Hex("#d6225d")},
+		{"RedFillTertiary", l.RedFillTertiary, s.RGBA(255, 15, 15, 0.05)},
+		{"Gray", l.Gray, s.Hex("#888888")},
 		{"GeekblueFillQuaternary", l.GeekblueFillQuaternary, l.GeekblueFillQuaternary},
 	}
 	for _, c := range cases {

@@ -3,18 +3,19 @@ package feedback
 import (
 	"testing"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/JerichoDing/cogo/pkg/internal/testkit"
 	"github.com/JerichoDing/cogo/pkg/theme"
+	sty "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 func TestResultStacksIconTitleAndExtra(t *testing.T) {
 	tk := theme.Light()
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Width(400).Children(func() {
-			Result(c, ResultProps{Status: ResultSuccess, Title: "Payment received", SubTitle: "A receipt is on its way.",
-				Extra: func() { ui.Text(c, "Back home") }})
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(sty.Width(400)).Children(func() {
+			Result(ResultProps{Status: ResultSuccess, Title: "Payment received", SubTitle: "A receipt is on its way.",
+				Extra: func() { ui.Text("Back home") }})
 		})
 	}, 400, 400)
 	title, ok := tt.Find("Payment received")

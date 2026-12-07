@@ -1,9 +1,10 @@
 package feedback
 
 import (
-	"github.com/egoist/mygo/ui"
 	"github.com/JerichoDing/cogo/pkg/motion"
 	"github.com/JerichoDing/cogo/pkg/theme"
+	sty "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 // Placement is the edge of the window a Drawer slides in from.
@@ -29,46 +30,49 @@ type DrawerProps struct {
 	Footer func()
 }
 
-// Drawer slides a panel in from an edge of the window over a dimmed backdrop while *open is true.
+// Drawer slides a panel in from an edge of the window over a dimmed backdrop while open is true.
 // The close button, Escape and a click on the backdrop close it.
-func Drawer(c *ui.Context, open *bool, p DrawerProps, content func()) {
-	tk := theme.TokensOf(c)
+func Drawer(open *ui.Signal[bool], p DrawerProps, content func()) {
+	tk := theme.SurfaceTokens()
 	size := p.Size
 	if size == 0 {
 		size = 378
 	}
-	present(c, open, motionOf(motion.Drawer(p.Placement.side())), func(backdrop, panel ui.Element, shown, dim float32, _ bool) {
-		backdrop.Background(tk.BgMask.Alpha(dim))
-		away := 100 * (1 - shown)
-		panel.Absolute().Background(tk.BgContainer).TextColor(tk.Text).FontSize(tk.FontSize)
+	present(open, motion.Drawer(p.Placement.side()), tk.BgMask, func(backdrop, panel ui.Element) {
+		panel.Style(
+			sty.Position(sty.Absolute), sty.Background(tk.BgContainer), sty.TextColor(tk.Text),
+			sty.FontSize(tk.FontSize),
+		)
 		switch p.Placement {
 		case Left:
-			panel.Left(0).Top(0).Bottom(0).Width(size).TranslatePercent(-away, 0)
+			panel.Style(sty.Left(0), sty.Top(0), sty.Bottom(0), sty.Width(size))
 		case Top:
-			panel.Top(0).Left(0).Right(0).Height(size).TranslatePercent(0, -away)
+			panel.Style(sty.Top(0), sty.Left(0), sty.Right(0), sty.Height(size))
 		case Bottom:
-			panel.Bottom(0).Left(0).Right(0).Height(size).TranslatePercent(0, away)
+			panel.Style(sty.Bottom(0), sty.Left(0), sty.Right(0), sty.Height(size))
 		default:
-			panel.Right(0).Top(0).Bottom(0).Width(size).TranslatePercent(away, 0)
+			panel.Style(sty.Right(0), sty.Top(0), sty.Bottom(0), sty.Width(size))
 		}
 		drawerShadow(panel, p.Placement)
 		panel.Children(func() {
-			drawerEdge(c, tk, p.Placement)
+			drawerEdge(tk, p.Placement)
 			if p.Title != "" || !p.NoCloseButton {
-				ui.Row(c).MinHeight(56).Padding(12, 16).Gap(8).Children(func() {
-					ui.Text(c, p.Title).FontSize(17).FontWeight(600).Grow(1)
-					if !p.NoCloseButton && dialogClose(c, tk, 18).Margin(-4, -8, -4, 0).Clicked() {
-						*open = false
+				ui.Row().Style(sty.MinHeight(56), sty.Padding(12, 16), sty.Gap(8)).Children(func() {
+					ui.Text(p.Title).Style(sty.FontSize(17), sty.FontWeight(600), sty.Grow(1))
+
+					if !p.NoCloseButton {
+						dialogClose(tk, 18).Style(sty.Margin(-4, -8, -4, 0)).OnClick(func() { open.Set(false) })
 					}
 				})
-				ui.Box(c).Height(1).AlignSelf(ui.Stretch).Background(tk.Split)
+
+				ui.Box().Style(sty.Height(1), sty.AlignSelf(sty.Stretch), sty.Background(tk.Split))
 			}
-			ui.Scroll(c).Grow(1).Shrink(1).Children(func() {
-				ui.Column(c).Padding(12, 16).Children(content)
+			ui.ScrollView().Style(sty.Grow(1), sty.NoShrink(false)).Children(func() {
+				ui.Column().Style(sty.Padding(12, 16)).Children(content)
 			})
 			if p.Footer != nil {
-				ui.Box(c).Height(1).AlignSelf(ui.Stretch).Background(tk.Split)
-				ui.Row(c).Gap(8).Padding(12, 16).Justify(ui.End).Children(p.Footer)
+				ui.Box().Style(sty.Height(1), sty.AlignSelf(sty.Stretch), sty.Background(tk.Split))
+				ui.Row().Style(sty.Gap(8), sty.Padding(12, 16), sty.Justify(sty.End)).Children(p.Footer)
 			}
 		})
 	})
@@ -86,22 +90,23 @@ func (p Placement) side() motion.Side {
 	return motion.Right
 }
 
-func drawerEdge(c *ui.Context, tk *theme.Tokens, p Placement) {
-	line := ui.Box(c).Absolute().Background(tk.Border)
+func drawerEdge(tk *theme.Tokens, p Placement) {
+	line := ui.Box().Style(sty.Position(sty.Absolute), sty.Background(tk.Border))
 	switch p {
 	case Left:
-		line.Right(0).Top(0).Bottom(0).Width(1)
+		line.Style(sty.Right(0), sty.Top(0), sty.Bottom(0), sty.Width(1))
 	case Top:
-		line.Bottom(0).Left(0).Right(0).Height(1)
+		line.Style(sty.Bottom(0), sty.Left(0), sty.Right(0), sty.Height(1))
 	case Bottom:
-		line.Top(0).Left(0).Right(0).Height(1)
+		line.Style(sty.Top(0), sty.Left(0), sty.Right(0), sty.Height(1))
 	default:
-		line.Left(0).Top(0).Bottom(0).Width(1)
+		line.Style(sty.Left(0), sty.Top(0), sty.Bottom(0), sty.Width(1))
 	}
 }
 
 func drawerShadow(panel ui.Element, p Placement) {
 	layers := []struct{ offset, blur, spread, alpha float32 }{{6, 16, 0, 0.08}, {3, 6, -4, 0.12}, {9, 28, 8, 0.05}}
+	shadows := make([]sty.BoxShadow, 0, len(layers))
 	for _, l := range layers {
 		x, y := float32(0), float32(0)
 		switch p {
@@ -114,6 +119,7 @@ func drawerShadow(panel ui.Element, p Placement) {
 		default:
 			x = -l.offset
 		}
-		panel.Shadow(x, y, l.blur, l.spread, ui.RGBA(0, 0, 0, l.alpha))
+		shadows = append(shadows, sty.BoxShadow{X: x, Y: y, Blur: l.blur, Spread: l.spread, Color: sty.RGBA(0, 0, 0, l.alpha)})
 	}
+	panel.Style(sty.Shadow(shadows[0], shadows[1:]...))
 }

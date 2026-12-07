@@ -3,11 +3,12 @@ package field
 import (
 	"time"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/JerichoDing/cogo/pkg/display"
 	"github.com/JerichoDing/cogo/pkg/internal/l10n"
 	"github.com/JerichoDing/cogo/pkg/lucide"
 	"github.com/JerichoDing/cogo/pkg/theme"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 type SearchBarProps struct {
@@ -20,6 +21,8 @@ type SearchBarProps struct {
 	Platform display.HotkeyPlatform
 	// Loading spins a loader in place of the search icon.
 	Loading bool
+	// LoadingWhen follows a changing search status.
+	LoadingWhen func() bool
 	// Variant picks the surface, as Input's.
 	Variant InputVariant
 	// Size sets the height (24, 32 or 40), padding and font size, as Input's.
@@ -30,57 +33,52 @@ type SearchBarProps struct {
 
 // SearchBar is an Input for a search query: a search icon before it, a button clearing the query,
 // and an optional window-wide shortcut that focuses it. It returns the text input.
-func SearchBar(c *ui.Context, query *string, p SearchBarProps) ui.Element {
-	tk := theme.TokensOf(c)
-	focusNow := false
-	if p.ShortKey != "" {
-		if mods, key, ok := display.HotkeyBinding(p.ShortKey, p.Platform); ok && c.Shortcut(mods, key) {
-			focusNow = true
-		}
-	}
+func SearchBar(query *ui.Signal[string], p SearchBarProps) *ui.TextInputElement {
+	tk := theme.SurfaceTokens()
 	placeholder := p.Placeholder
 	if placeholder == "" {
-		placeholder = l10n.Text(c, "searchPlaceholder")
+		placeholder = l10n.Text("searchPlaceholder")
 	}
-
-	root := fieldRow(c, tk, p.Size).Gap(4)
-	var input ui.Element
+	root := fieldRow(tk, p.Size).Style(s.Gap(4))
+	var input *ui.TextInputElement
 	root.Children(func() {
-		icon := ui.Icon(c, lucide.Search()).TextColor(tk.TextPlaceholder).Shrink(0)
-		if p.Loading {
-			icon = ui.Icon(c.Key("loading"), lucide.LoaderCircle()).TextColor(tk.TextPlaceholder).Shrink(0)
-			icon.Rotate(icon.Loop("spin", time.Second, ui.Linear) * 360)
-		}
-		icon.Margin(0, 4, 0, 0)
-		input = ui.TextInputBase(c, query).Grow(1).FocusRing(false).
-			Placeholder(placeholder).PlaceholderColor(tk.TextPlaceholder)
-		if focusNow {
-			input.Focus()
-		}
-		if p.ShortKey != "" {
-			if mods, key, ok := display.HotkeyBinding(p.ShortKey, p.Platform); ok {
-				input.KeyShortcuts(mods, key)
+		ui.Dynamic(func() {
+			loading := p.Loading || p.LoadingWhen != nil && p.LoadingWhen()
+			glyph := lucide.Search()
+			if loading {
+				glyph = lucide.LoaderCircle()
 			}
-		}
-		if input.Submitted() && p.OnSearch != nil {
-			p.OnSearch(*query)
-		}
-		switch {
-		case *query != "":
-			clear := ui.ButtonBase(c).Label(l10n.Text(c, "clear")).Size(16, 16).Radius(8).Center().Shrink(0).
-				Cursor(ui.CursorPointer).TextColor(tk.TextTertiary)
-			if clear.Hovered() {
-				clear.TextColor(tk.TextSecondary)
+			icon := ui.Icon(glyph).Style(s.TextColor(tk.TextPlaceholder), s.NoShrink(true), s.Margin(0, 4, 0, 0))
+			if loading {
+				phase := ui.Loop(time.Second, ui.Linear)
+				icon.Style(s.Rotate(func() float32 { return phase.Get() * 360 }))
 			}
-			if clear.Clicked() {
-				*query = ""
+		})
+		input = ui.TextInputBase(query).Placeholder(placeholder)
+		input.Style(s.Grow(1), s.MinWidth(0), s.PlaceholderColor(tk.TextPlaceholder)).FocusRing(false)
+		if mods, key, ok := display.HotkeyBinding(p.ShortKey, p.Platform); ok {
+			ui.Shortcut(mods, key, func() { input.Focus() })
+			input.KeyShortcuts(mods, key)
+		}
+		if p.OnSearch != nil {
+			input.OnSubmit(func() { p.OnSearch(query.Peek()) })
+		}
+		ui.Show(func() bool { return query.Get() != "" }, func() {
+			clear := ui.ButtonBase().Label(l10n.Text("clear")).Style(s.Width(16), s.Height(16), s.Cursor(s.CursorPointer), s.TextColor(tk.TextTertiary), s.Hover(s.TextColor(tk.TextSecondary)))
+			clear.OnClick(func() {
+				query.Set("")
 				input.Focus()
+			}).Children(func() {
+				ui.Icon(lucide.CircleX()).Style(s.FontSize(14))
+			})
+		}, func() {
+			if p.ShortKey != "" {
+				ui.Show(func() bool { return !input.Focused() }, func() {
+					display.Hotkey(p.ShortKey, display.HotkeyProps{Compact: true, Size: p.Size, Platform: p.Platform})
+				})
 			}
-			clear.Children(func() { ui.Icon(c, lucide.CircleX()).FontSize(14) })
-		case p.ShortKey != "" && !input.Focused():
-			display.Hotkey(c, p.ShortKey, display.HotkeyProps{Compact: true, Size: p.Size, Platform: p.Platform}).TextColor(tk.TextDescription)
-		}
+		})
 	})
-	styleField(root, tk, p.Variant, false, input.Focused())
+	styleField(root, p.Variant, nil, nil)
 	return input
 }

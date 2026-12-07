@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Adopt MyGo 1.0 retained views, signal-bound controls and event handlers.
+- Give the desktop workspace a continuous document canvas and share its light and dark palette with the component catalog.
+
 - Button with six variants and three sizes.
 - Project-owned light and dark design tokens.
 - `theme.Config` applies an app's own light and dark tokens, and `PrimaryForeground` sets the label color on solid primary surfaces.

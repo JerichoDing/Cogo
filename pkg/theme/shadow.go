@@ -1,9 +1,11 @@
 package theme
 
-import "github.com/egoist/mygo/ui"
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
-// Elevation is one of Cogo's shadows: BoxShadow for dialogs, BoxShadowSecondary for popovers
-// and menus, BoxShadowTertiary for tooltips.
+// Elevation selects the shadow for a dialog, popover, menu or tooltip.
 type Elevation int
 
 const (
@@ -28,15 +30,21 @@ var shadowLayers = map[Elevation][]shadowLayer{
 
 // Elevate gives e the shadow of level and Cogo's one-pixel ring around it.
 func (t *Tokens) Elevate(e ui.Element, level Elevation) ui.Element {
-	for _, l := range shadowLayers[level] {
-		a := l.light
-		if t.Dark {
-			a = l.dark
+	color := func(light, dark s.Color) s.Color {
+		if t.surface != nil {
+			return s.LightDark(light, dark)
 		}
-		e.Shadow(0, l.y, l.blur, l.spread, ui.RGBA(0, 0, 0, a))
+		if t.Dark {
+			return dark
+		}
+		return light
 	}
-	if t.Dark {
-		return e.Shadow(0, 0, 0, 1, ui.RGBA(255, 255, 255, 0.18))
+	layers := make([]s.BoxShadow, 0, len(shadowLayers[level])+1)
+	for _, l := range shadowLayers[level] {
+		tint := color(s.RGBA(0, 0, 0, l.light), s.RGBA(0, 0, 0, l.dark))
+		layers = append(layers, s.BoxShadow{Y: l.y, Blur: l.blur, Spread: l.spread, Color: tint})
 	}
-	return e.Shadow(0, 0, 0, 1, ui.RGBA(0, 0, 0, 0.05))
+	ring := color(s.RGBA(0, 0, 0, .05), s.RGBA(255, 255, 255, .18))
+	layers = append(layers, s.BoxShadow{Spread: 1, Color: ring})
+	return e.Style(s.Shadow(layers[0], layers[1:]...))
 }

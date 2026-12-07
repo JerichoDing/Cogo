@@ -1,17 +1,18 @@
 package hotkey
 
 import (
-	"github.com/egoist/mygo/ui"
 	"github.com/JerichoDing/cogo/pkg/display"
 	"github.com/JerichoDing/cogo/pkg/theme"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
-func Sizes(c *ui.Context) {
-	ui.Column(c).Gap(16).Children(func() {
+func Sizes() {
+	ui.Column().Style(s.Gap(16)).Children(func() {
 		for _, size := range []theme.Size{theme.Small, theme.Middle} {
-			ui.Row(c.Key(size)).Gap(12).AlignItems(ui.Center).Children(func() {
-				display.Hotkey(c, "mod+k", display.HotkeyProps{Size: size})
-				display.Hotkey(c, "mod+k", display.HotkeyProps{Size: size, Compact: true})
+			ui.Row().Key(size).Style(s.Gap(12), s.Align(s.Center)).Children(func() {
+				display.Hotkey("mod+k", display.HotkeyProps{Size: size})
+				display.Hotkey("mod+k", display.HotkeyProps{Size: size, Compact: true})
 			})
 		}
 	})

@@ -2,12 +2,13 @@ package display
 
 import (
 	"math"
+	"slices"
 	"time"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/JerichoDing/cogo/pkg/internal/l10n"
-	"github.com/JerichoDing/cogo/pkg/motion"
 	"github.com/JerichoDing/cogo/pkg/theme"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 const (
@@ -16,45 +17,32 @@ const (
 	wheelSensitivity = 0.002
 	zoomStep         = 1.5
 	doubleClickHold  = 250 * time.Millisecond
-	switchFromScale  = 0.96
 )
 
 var (
-	openSpring  = ui.Animation{Spring: ui.SpringOptions{Stiffness: 304.6, Damping: 29.67, Mass: 1}}
-	resetSpring = ui.Animation{Spring: ui.SpringOptions{Stiffness: 300, Damping: 30, Mass: 1}}
-	pushSpring  = ui.Animation{Spring: ui.SpringOptions{Stiffness: 304.6, Damping: 34.9, Mass: 1}}
-	viewerFade  = ui.Animation{Duration: 150 * time.Millisecond, Ease: motion.EaseOut}
-	chromeFade  = ui.Animation{Duration: 200 * time.Millisecond, Ease: motion.EaseOut, Delay: 150 * time.Millisecond}
+	openSpring = ui.Animation{Spring: ui.SpringOptions{Stiffness: 304.6, Damping: 29.67, Mass: 1}}
 )
 
 type viewerItem struct {
-	src        ui.ImageSource
-	alt        string
+	src ui.ImageSource
+
 	onDownload func(ui.ImageSource)
-	bounds     ui.Rect
+	thumb      ui.Element
 }
 
 type imageViewer struct {
-	open, shown  bool
-	index        int
-	from         ui.Rect
-	viewport     ui.Rect
-	scale, x, y  float32
-	quarter      int
-	snap         bool
-	switched     bool
-	pendingClick bool
+	open        bool
+	item        *viewerItem
+	from        ui.Rect
+	viewport    ui.Rect
+	scale, x, y float32
+	quarter     int
 }
 
-func (v *imageViewer) openAt(index int, from ui.Rect) {
-	*v = imageViewer{open: true, shown: true, index: index, from: from, viewport: v.viewport, scale: 1, snap: true}
-}
+func (v *imageViewer) close() { v.open = false }
 
-func (v *imageViewer) close() { v.open, v.pendingClick = false, false }
-
-func (v *imageViewer) showIndex(i int) {
-	v.index, v.scale, v.x, v.y, v.quarter = i, 1, 0, 0, 0
-	v.snap, v.switched, v.pendingClick = true, true, false
+func (v *imageViewer) show(item *viewerItem) {
+	v.item, v.scale, v.x, v.y, v.quarter = item, 1, 0, 0, 0
 }
 
 func (v *imageViewer) natural(src ui.ImageSource) (w, h float32) {
@@ -110,156 +98,157 @@ func lerpRect(a, b ui.Rect, t float32) ui.Rect {
 	return ui.Rect{X: l(a.X, b.X), Y: l(a.Y, b.Y), W: l(a.W, b.W), H: l(a.H, b.H)}
 }
 
-func (v *imageViewer) animate(host ui.Element, key string, to float32, a ui.Animation) float32 {
-	if v.snap {
-		return host.Jump(key, to)
-	}
-	return host.AnimateTo(key, to, a)
-}
-
-// The image is laid out unrotated, at its own aspect, and turned about its center: its size and
-// the turn animate apart, so a quarter turn refits the picture as it turns instead of jumping to
-// the rotated box first.
-func (v *imageViewer) build(c *ui.Context, tk *theme.Tokens, host ui.Element, items []viewerItem) {
-	if !v.shown || len(items) == 0 {
-		return
-	}
-	v.index = min(max(v.index, 0), len(items)-1)
-	item := items[v.index]
-	if item.bounds.W > 0 {
-		v.from = item.bounds
-	}
-	target := float32(0)
-	if v.open && v.viewport.W > 0 {
-		target = 1
-	}
-	progress := host.AnimateTo("viewer-open", target, openSpring)
-	if !v.open && progress <= 0.001 {
-		v.shown = false
-		return
-	}
-	fade := host.AnimateTo("viewer-fade", b2f(v.open), viewerFade)
-	chrome := host.AnimateTo("viewer-chrome", b2f(v.open && v.viewport.W > 0), chromeFade)
-	if !v.open {
-		chrome = 0
-	}
-	if v.pendingClick && host.AnimateTo("viewer-click", 0, ui.Animation{Duration: doubleClickHold}) == 0 {
-		v.pendingClick = false
-		if v.scale <= 1.01 {
-			v.close()
+// buildViewer keeps the gesture surface mounted while scale, pan and rotation change.
+func buildViewer(gallery *ImageGallery) {
+	tk := theme.SurfaceTokens()
+	c := ui.Current()
+	state := gallery.viewer
+	progress := ui.AnimateTo(func() float32 {
+		if state.Get().open {
+			return 1
 		}
-	}
-	if v.switched {
-		host.Jump("viewer-switch", 0)
-		v.switched = false
-	}
-	arrival := host.AnimateTo("viewer-switch", 1, pushSpring)
-
-	fit := v.fit(item.src)
-	effW, effH := fit.W*v.scale, fit.H*v.scale
-	uw, uh := effW, effH
-	if v.quarter%2 != 0 {
-		uw, uh = effH, effW
-	}
-	turn := float32(v.quarter * 90)
-	if !v.open {
-		turn = float32(math.Round(float64(v.quarter)/4) * 360)
-	}
-	w, h := v.animate(host, "viewer-w", uw, resetSpring), v.animate(host, "viewer-h", uh, resetSpring)
-	x, y := v.animate(host, "viewer-x", v.x, resetSpring), v.animate(host, "viewer-y", v.y, resetSpring)
-	angle := v.animate(host, "viewer-turn", turn, resetSpring)
-	v.snap = false
-	final := ui.Rect{X: v.viewport.W/2 + x - w/2, Y: v.viewport.H/2 + y - h/2, W: w, H: h}
-	if v.viewport.W <= 0 {
-		final = v.from
-	}
-	shown := lerpRect(v.from, final, progress)
-	onScreen := ui.Rect{X: v.viewport.W/2 + v.x - effW/2, Y: v.viewport.H/2 + v.y - effH/2, W: effW, H: effH}
-
-	ui.Overlay(c, func() {
-		layer := ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).
-			Background(tk.BgLayout.Alpha(0.9 * fade)).Cursor(ui.CursorDefault)
-		if b := layer.Bounds(); b.W > 0 && b != v.viewport {
-			v.viewport = b
-			c.Invalidate()
-		}
-		v.keys(layer, len(items))
-		layer.HandleInput(func(ev ui.InputEvent) bool {
-			if !v.open {
-				return false
+		return 0
+	}, openSpring)
+	ui.Show(func() bool { return state.Get().open || !progress.Settled() }, func() {
+		ui.Overlay(func() {
+			layer := ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0), style.Background(func() style.Color { return tk.BgLayout.Alpha(0.9 * progress.Get()) }), style.Cursor(style.CursorDefault))
+			current := func() imageViewer {
+				v := state.Get()
+				area := c.Size().Get()
+				v.viewport = ui.Rect{W: area.Width, H: area.Height}
+				return v
 			}
-			switch ev.Kind {
-			case ui.InputScroll:
-				v.zoomTo(fit, v.scale*float32(math.Exp(float64(-ev.DY*wheelSensitivity))), ev.X, ev.Y)
-			case ui.InputZoom:
-				v.zoomTo(fit, v.scale*ev.Scale, ev.X, ev.Y)
-			default:
-				return false
+			fit := func(v imageViewer) ui.Rect { return v.fit(v.item.src) }
+			edit := func(fn func(*imageViewer)) {
+				v := current()
+				fn(&v)
+				state.Set(v)
 			}
-			v.snap = true
-			return true
+			zoom := func(x, y, by float32) { edit(func(v *imageViewer) { v.zoomTo(fit(*v), v.scale*by, x, y) }) }
+			layer.OnScroll(func(e ui.ScrollEvent) bool {
+				zoom(e.X, e.Y, float32(math.Exp(float64(-e.DY*wheelSensitivity))))
+				return true
+			}).OnPinch(func(e ui.Pinch) { zoom(e.X, e.Y, e.Scale) })
+			layer.OverlayShortcut(0, ui.KeyEscape, func() {
+				edit(func(v *imageViewer) {
+					if v.scale > 1.01 {
+						v.reset()
+					} else {
+						v.close()
+					}
+				})
+			})
+			for _, k := range []struct {
+				key  ui.Key
+				step int
+			}{{ui.KeyLeft, -1}, {ui.KeyRight, 1}} {
+				layer.OverlayShortcut(0, k.key, func() {
+					edit(func(v *imageViewer) {
+						items := gallery.items.Peek()
+						n := slices.Index(items, v.item) + k.step
+						if n >= 0 && n < len(items) {
+							v.show(items[n])
+						}
+					})
+				})
+			}
+			var down, moved bool
+			var start, last ui.Point
+			var cancel func()
+			ui.OnCleanup(func() {
+				if cancel != nil {
+					cancel()
+				}
+			})
+			layer.OnPointer(func(e ui.PointerEvent) {
+				switch e.Kind {
+				case ui.PointerPress:
+					down, moved = true, false
+					start, last = e.Window, e.Window
+				case ui.PointerMove:
+					if !down {
+						return
+					}
+					if viewerAbs(e.Window.X-start.X)+viewerAbs(e.Window.Y-start.Y) > 3 {
+						moved = true
+					}
+					if moved {
+						edit(func(v *imageViewer) {
+							v.x += e.Window.X - last.X
+							v.y += e.Window.Y - last.Y
+							v.clampPan(fit(*v))
+						})
+					}
+					last = e.Window
+				case ui.PointerRelease:
+					if !down {
+						return
+					}
+					down = false
+					if moved {
+						return
+					}
+					v := current()
+					r := fit(v)
+					w, h := r.W*v.scale, r.H*v.scale
+					x, y := (v.viewport.W-w)/2+v.x, (v.viewport.H-h)/2+v.y
+					if e.X < x || e.X >= x+w || e.Y < y || e.Y >= y+h {
+						v.close()
+						state.Set(v)
+						return
+					}
+					if cancel != nil {
+						cancel()
+						cancel = nil
+						if v.scale > 1.01 {
+							v.reset()
+						} else {
+							nw, _ := v.natural(v.item.src)
+							v.zoomTo(r, max(2, nw/r.W), e.X, e.Y)
+						}
+						state.Set(v)
+						return
+					}
+					cancel = c.After(doubleClickHold, func() {
+						cancel = nil
+						edit(func(v *imageViewer) {
+							if v.scale <= 1.01 {
+								v.close()
+							}
+						})
+					})
+				case ui.PointerCancel:
+					down = false
+				}
+			})
+			layer.Children(func() {
+				ui.DynamicOn(func() *viewerItem { return state.Get().item }, func(item *viewerItem) {
+					ui.Image(func() ui.ImageSource { return item.src }).Fit(ui.Cover).Label(l10n.Text("imagePreview")).PassThrough(true).Style(style.Dynamic(func() style.Attr {
+						v := current()
+						r := fit(v)
+						w, h := r.W*v.scale, r.H*v.scale
+						if v.quarter%2 != 0 {
+							w, h = h, w
+						}
+						target := ui.Rect{X: (v.viewport.W-w)/2 + v.x, Y: (v.viewport.H-h)/2 + v.y, W: w, H: h}
+						shown := lerpRect(item.thumb.Bounds(), target, progress.Get())
+						return style.Of(style.Position(style.Absolute), style.Left(shown.X), style.Top(shown.Y), style.Width(shown.W), style.Height(shown.H), style.Rotate(float32(v.quarter*90)))
+					}))
+				})
+				ui.Dynamic(func() {
+					v := current()
+					if v.open {
+						v.chrome(tk, gallery.items.Get(), fit(v), edit)
+					}
+				})
+			})
 		})
-		if dx, dy, held := layer.Dragged(); held && v.open && (dx != 0 || dy != 0) {
-			v.x, v.y = v.x+dx, v.y+dy
-			v.clampPan(fit)
-			v.snap, v.pendingClick = true, false
-		}
-
-		usedChrome := false
-		layer.Children(func() {
-			k := switchFromScale + (1-switchFromScale)*arrival
-			ui.Image(c.Key(v.index), item.src).Absolute().Left(shown.X).Top(shown.Y).Size(shown.W, shown.H).
-				Fit(ui.Cover).Rotate(angle).Scale(k, k).Opacity(min(1, arrival*2)).
-				Label(l10n.Text(c, "imagePreview")).IgnoreInput(true)
-			ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Opacity(chrome).IgnoreInput(chrome == 0).
-				Children(func() { usedChrome = v.chrome(c, tk, items, fit) })
-		})
-
-		if !v.open || usedChrome {
-			return
-		}
-		px, py, _ := layer.PointerPosition()
-		onImage := px >= onScreen.X && px < onScreen.X+onScreen.W && py >= onScreen.Y && py < onScreen.Y+onScreen.H
-		switch {
-		case !layer.Clicked():
-		case !onImage:
-			v.close()
-		case v.pendingClick:
-			v.pendingClick = false
-			if v.scale > 1.01 {
-				v.reset()
-			} else {
-				nw, _ := v.natural(item.src)
-				v.zoomTo(fit, max(2, nw/fit.W), px, py)
-			}
-		default:
-			v.pendingClick = true
-			host.Jump("viewer-click", 1)
-		}
 	})
 }
 
-func (v *imageViewer) keys(layer ui.Element, n int) {
-	if !v.open {
-		return
+func viewerAbs(x float32) float32 {
+	if x < 0 {
+		return -x
 	}
-	switch {
-	case layer.OverlayShortcut(0, ui.KeyEscape):
-		if v.scale > 1.01 {
-			v.reset()
-		} else {
-			v.close()
-		}
-	case layer.OverlayShortcut(0, ui.KeyLeft) && v.index > 0:
-		v.showIndex(v.index - 1)
-	case layer.OverlayShortcut(0, ui.KeyRight) && v.index < n-1:
-		v.showIndex(v.index + 1)
-	}
-}
-
-func b2f(b bool) float32 {
-	if b {
-		return 1
-	}
-	return 0
+	return x
 }

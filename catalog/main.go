@@ -1,13 +1,9 @@
 package main
 
 import (
-	"github.com/JerichoDing/cogo/pkg/action"
-	"github.com/JerichoDing/cogo/pkg/theme"
 	"log"
 	"os"
 
-	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 	_ "github.com/JerichoDing/cogo/catalog/accordion"
 	_ "github.com/JerichoDing/cogo/catalog/action-icon"
 	_ "github.com/JerichoDing/cogo/catalog/action-icon-group"
@@ -85,6 +81,11 @@ import (
 	_ "github.com/JerichoDing/cogo/catalog/tokens"
 	_ "github.com/JerichoDing/cogo/catalog/tooltip"
 	_ "github.com/JerichoDing/cogo/catalog/upload"
+	"github.com/JerichoDing/cogo/pkg/action"
+	"github.com/JerichoDing/cogo/pkg/theme"
+	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 func main() {
@@ -94,7 +95,7 @@ func main() {
 		if !ok {
 			log.Fatalf("catalog: no demo named %q; have %v", os.Args[1], registry.Names())
 		}
-		content = func(c *ui.Context) { preview(c, view) }
+		content = func() { preview(view) }
 	}
 	mygo.App.WhenReady(func() {
 		mygo.NewWindow(mygo.WindowOptions{Title: "Cogo", Width: 720, Height: 480, Content: ui.View(content)})
@@ -104,40 +105,32 @@ func main() {
 	}
 }
 
-func preview(c *ui.Context, view func(c *ui.Context)) {
-	theme.Apply(c)
-	ui.Column(c).Fill().Center().Gap(12).Padding(20).
-		Background(theme.TokensOf(c).BgContainer).
-		Children(func() { view(c) })
+func preview(view func()) {
+	theme.Apply()
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(12), s.Padding(20), s.Background(func() s.Color { return theme.TokensOf().BgContainer })).Children(view)
 }
 
-var chosen string
-
-func index(c *ui.Context) {
-	theme.Apply(c)
+func index() {
+	theme.Apply()
 	names := registry.Names()
-	if chosen == "" && len(names) > 0 {
-		chosen = names[0]
+	if len(names) == 0 {
+		return
 	}
-	tk := theme.TokensOf(c)
-	ui.Row(c).Fill().AlignItems(ui.Stretch).Children(func() {
-		ui.Scroll(c).Width(200).Background(tk.BgLayout).Children(func() {
-			ui.Column(c).Padding(8).Gap(2).Children(func() {
+	chosen := ui.NewSignal(names[0])
+	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Stretch)).Children(func() {
+		ui.ScrollView().Style(s.Width(200), s.Background(s.Palette.Background)).Children(func() {
+			ui.Column().Style(s.Padding(8), s.Gap(2)).Children(func() {
 				for _, name := range names {
-					variant := action.Text
-					if name == chosen {
-						variant = action.Filled
-					}
-					if action.Button(c.Key(name), name, action.ButtonProps{Variant: variant}).AlignSelf(ui.Stretch).Clicked() {
-						chosen = name
-					}
+					action.Button(name, action.ButtonProps{Variant: action.Text}).Style(s.AlignSelf(s.Stretch), s.Checked(s.Background(s.Palette.SurfacePressed), s.TextColor(s.Palette.Text))).Selected(func() bool { return chosen.Get() == name }).OnClick(func() { chosen.Set(name) })
 				}
 			})
 		})
-		ui.Column(c).Grow(1).Children(func() {
-			if view, ok := registry.Get(chosen); ok {
-				preview(c, view)
-			}
+		ui.Column().Style(s.Grow(1)).Children(func() {
+			ui.DynamicOn(chosen.Get, func(name string) {
+				if view, ok := registry.Get(name); ok {
+					preview(view)
+				}
+			})
 		})
 	})
 }

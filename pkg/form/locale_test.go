@@ -5,7 +5,7 @@ import "testing"
 func TestFormSpeaksChinese(t *testing.T) {
 	h := newHarness(t, Props[profile]{})
 	h.tt.SetLocale("zh-Hans")
-	h.f.Values.Name = ""
+	Bind(h.f, &h.f.Values.Name).Set("")
 	h.tt.Frame()
 	h.click("提交")
 	for _, s := range []string{"此项为必填项", "未保存的更改", "重置"} {

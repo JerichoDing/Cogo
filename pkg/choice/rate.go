@@ -4,9 +4,10 @@ import (
 	"math"
 	"time"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/JerichoDing/cogo/pkg/motion"
 	"github.com/JerichoDing/cogo/pkg/theme"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 type RateProps struct {
@@ -19,7 +20,7 @@ type RateProps struct {
 	// Character replaces the star.
 	Character *ui.SVG
 	// Color fills the chosen stars: the warning color when unset.
-	Color ui.Color
+	Color style.Color
 	// Disabled shows the rating without letting it change.
 	Disabled bool
 }
@@ -29,10 +30,10 @@ var (
 	starHover = ui.Animation{Duration: 150 * time.Millisecond, Ease: motion.CSSEase}
 )
 
-// Rate shows a rating of *value out of p.Count stars, which a click on a star sets and the
+// Rate shows a rating of value out of p.Count stars, which a click on a star sets and the
 // pointer previews; the arrows, Home and End move it while it has the focus.
-func Rate(c *ui.Context, value *float64, p RateProps) ui.Element {
-	tk := theme.TokensOf(c)
+func Rate(value *ui.Signal[float64], p RateProps) ui.Element {
+	tk := theme.SurfaceTokens()
 	count := p.Count
 	if count <= 0 {
 		count = 5
@@ -50,16 +51,16 @@ func Rate(c *ui.Context, value *float64, p RateProps) ui.Element {
 	if glyph == nil {
 		glyph = starGlyph
 	}
-	if color == (ui.Color{}) {
+	if color == (style.Color{}) {
 		color = tk.Warning
 	}
 	clamp := func(v float64) float64 { return math.Min(math.Max(math.Round(v/step)*step, 0), float64(count)) }
 
-	root := ui.ButtonBase(c).Role(ui.RoleSlider).Row().Gap(gap).AlignItems(ui.Center).Shrink(0).AlignSelf(ui.Start)
+	root := ui.ButtonBase().Role(ui.RoleSlider).Style(style.Direction(style.Horizontal), style.Gap(gap), style.Align(style.Center), style.NoShrink(true), style.AlignSelf(style.Start))
 	if p.Disabled {
-		root.Disabled(true).Cursor(ui.CursorNotAllowed).Opacity(0.5)
+		root.Disabled(true).Style(style.Cursor(style.CursorNotAllowed), ui.LiveOpacity(0.5))
 	} else {
-		root.Cursor(ui.CursorPointer)
+		root.Style(style.Cursor(style.CursorPointer))
 	}
 	at := func(x float32) float64 {
 		i := min(int(x/(size+gap)), count-1)
@@ -69,49 +70,64 @@ func Rate(c *ui.Context, value *float64, p RateProps) ui.Element {
 		}
 		return v
 	}
-	x, _, over := root.PointerPosition()
-	interactive := !p.Disabled
-	if interactive {
-		if root.Clicked() {
-			*value = at(x)
-		}
-		for _, k := range []struct {
-			key ui.Key
-			to  func() float64
-		}{
-			{ui.KeyRight, func() float64 { return *value + step }}, {ui.KeyUp, func() float64 { return *value + step }},
-			{ui.KeyLeft, func() float64 { return *value - step }}, {ui.KeyDown, func() float64 { return *value - step }},
-			{ui.KeyHome, func() float64 { return 0 }}, {ui.KeyEnd, func() float64 { return float64(count) }},
-		} {
-			if root.Shortcut(0, k.key) {
-				*value = clamp(k.to())
+	preview := ui.NewSignal(float64(-1))
+	if !p.Disabled {
+		root.OnHover(func(in bool) {
+			if !in {
+				preview.Set(-1)
 			}
-		}
+		})
+		root.OnPointerMove(func(x, y float32) { preview.Set(at(x)) })
+		root.OnPointer(func(ev ui.PointerEvent) {
+			if ev.Kind == ui.PointerMove || ev.Kind == ui.PointerPress || ev.Kind == ui.PointerRelease {
+				preview.Set(at(ev.X))
+			}
+		})
+		root.OnClick(func() {
+			if q := preview.Peek(); q >= 0 {
+				value.Set(q)
+			}
+		})
+		root.OnKey(func(k ui.KeyEvent) bool {
+			v := value.Peek()
+			switch k.Key {
+			case ui.KeyRight, ui.KeyUp:
+				v += step
+			case ui.KeyLeft, ui.KeyDown:
+				v -= step
+			case ui.KeyHome:
+				v = 0
+			case ui.KeyEnd:
+				v = float64(count)
+			default:
+				return false
+			}
+			value.Set(clamp(v))
+			return true
+		})
 	}
-	shown := *value
-	hovered := -1
-	if interactive && over {
-		shown = at(x)
-		hovered = min(int(x/(size+gap)), count-1)
-	}
-	root.Range(0, float64(count), *value).Step(step)
+	root.Range(0, float64(count), value).Step(step)
 
 	root.Children(func() {
 		for i := range count {
-			fill := float32(math.Min(math.Max(shown-float64(i), 0), 1))
-			s := ui.Box(c.Key(i)).Size(size, size).Shrink(0)
-			scale := float32(1)
-			if i == hovered {
-				scale = 1.1
-			}
-			scale = s.AnimateTo("scale", scale, starHover)
-			s.Scale(scale, scale).Children(func() {
-				ui.Icon(c, glyph).FontSize(size).TextColor(tk.Text).Opacity(0.12).Absolute().Left(0).Top(0)
-				if fill > 0 {
-					ui.Box(c).Absolute().Left(0).Top(0).Height(size).Width(size * fill).Clip().Children(func() {
-						ui.Icon(c, glyph).FontSize(size).TextColor(color).Absolute().Left(0).Top(0)
-					})
+			fill := func() float32 {
+				v := preview.Get()
+				if v < 0 {
+					v = value.Get()
 				}
+				return float32(math.Min(math.Max(v-float64(i), 0), 1))
+			}
+			s := ui.Box().Key(i).Style(style.Width(size), style.Height(size), style.NoShrink(true))
+			s.Style(ui.Animate(&ui.Transition{Animation: starHover, Pose: true}), style.Dynamic(func() style.Attr {
+				if int(math.Ceil(preview.Get())) == i+1 {
+					return style.Scale(1.1)
+				}
+				return style.Scale(1)
+			})).Children(func() {
+				ui.Icon(glyph).Style(style.FontSize(size), style.TextColor(tk.Text), style.Opacity(0.12), style.Position(style.Absolute), style.Left(0), style.Top(0))
+				ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Height(size), style.Dynamic(func() style.Attr { return style.Width(size * fill()) }), style.Overflow(style.Clip)).Children(func() {
+					ui.Icon(glyph).Style(style.FontSize(size), style.TextColor(color), style.Position(style.Absolute), style.Left(0), style.Top(0))
+				})
 			})
 		}
 	})

@@ -3,15 +3,15 @@ package datepicker
 import (
 	"time"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/JerichoDing/cogo/pkg/field"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
-var meeting time.Time
-
-func Disabled(c *ui.Context) {
-	ui.Column(c).Width(260).Height(440).Children(func() {
-		field.DatePicker(c, &meeting, field.DatePickerProps{
+func Disabled() {
+	meeting := ui.NewSignal(time.Time{})
+	ui.Column().Style(s.Width(260), s.Height(440)).Children(func() {
+		field.DatePicker(meeting, field.DatePickerProps{
 			Placeholder: "Pick a weekday",
 			WeekStart:   time.Monday,
 			DisabledDate: func(d time.Time) bool {

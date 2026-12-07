@@ -1,23 +1,22 @@
 package searchbar
 
 import (
-	"github.com/egoist/mygo/ui"
 	"github.com/JerichoDing/cogo/pkg/field"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
-var (
-	query, filter string
-	last          = "nothing yet"
-)
-
-func Basic(c *ui.Context) {
-	ui.Column(c).Gap(12).Width(360).Children(func() {
-		field.SearchBar(c, &query, field.SearchBarProps{
+func Basic() {
+	query := ui.NewSignal("")
+	filter := ui.NewSignal("")
+	last := ui.NewSignal("nothing yet")
+	ui.Column().Style(s.Gap(12), s.Width(360)).Children(func() {
+		field.SearchBar(query, field.SearchBarProps{
 			ShortKey:    "mod+k",
 			Placeholder: "Search agents...",
-			OnSearch:    func(q string) { last = q },
+			OnSearch:    last.Set,
 		}).Label("Search agents")
-		field.SearchBar(c, &filter, field.SearchBarProps{Variant: field.InputFilled, Loading: filter != ""}).Label("Filter")
-		ui.Text(c, "Searched: "+last).FontSize(12)
+		field.SearchBar(filter, field.SearchBarProps{Variant: field.InputFilled, LoadingWhen: func() bool { return filter.Get() != "" }}).Label("Filter")
+		ui.Text(func() string { return "Searched: " + last.Get() }).Style(s.FontSize(12))
 	})
 }

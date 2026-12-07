@@ -3,9 +3,10 @@ package nav
 import (
 	"time"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/JerichoDing/cogo/pkg/motion"
 	"github.com/JerichoDing/cogo/pkg/theme"
+	sty "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 type TabsVariant int
@@ -37,18 +38,17 @@ type TabsProps struct {
 	Vertical bool
 }
 
-type tabsMatch struct{ selected *int }
+type tabsMatch struct{ selected *ui.Signal[int] }
 
 var (
 	tabSlide = 240 * time.Millisecond
-	tabPress = ui.Animation{Duration: 120 * time.Millisecond, Ease: motion.EaseOut}
 )
 
-// Tabs shows p.Items as tabs of which *selected is the chosen one, with an indicator that slides to
+// Tabs shows p.Items as tabs of selected by the index in the signal, with an indicator that slides to
 // the tab chosen, and the chosen tab's panel below them, or beside them when Vertical. panel builds
 // the content of tab i; nil shows the tabs alone.
-func Tabs(c *ui.Context, selected *int, p TabsProps, panel func(i int)) ui.Element {
-	tk := theme.TokensOf(c)
+func Tabs(selected *ui.Signal[int], p TabsProps, panel func(i int)) ui.Element {
+	tk := theme.SurfaceTokens()
 	height, padding, fontSize := float32(32), float32(12), float32(13)
 	switch p.Size {
 	case theme.Small:
@@ -59,102 +59,103 @@ func Tabs(c *ui.Context, selected *int, p TabsProps, panel func(i int)) ui.Eleme
 
 	var root ui.Element
 	if p.Vertical {
-		root = ui.Row(c).AlignSelf(ui.Stretch).AlignItems(ui.Start)
+		root = ui.Row().Style(sty.AlignSelf(sty.Stretch), sty.Align(sty.Start))
 	} else {
-		root = ui.Column(c).AlignSelf(ui.Stretch)
+		root = ui.Column().Style(sty.AlignSelf(sty.Stretch))
 	}
-	slide := ui.ElementTransition{Duration: tabSlide, Ease: motion.EaseOut, Match: tabsMatch{selected}}
+
+	slide := ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: tabSlide, Ease: motion.EaseOut}, Match: tabsMatch{selected}, Position: true, Size: true})
 	root.Children(func() {
-		tabs := ui.TabsBase(c, selected, len(p.Items))
-		list := tabs.List.Gap(2)
+		tabs := ui.TabsBase(selected)
+		list := tabs.List.Style(sty.Gap(2))
 		if p.Vertical {
-			list.Column().AlignItems(ui.Stretch)
+			list.Style(sty.Direction(sty.Vertical), sty.Align(sty.Stretch))
 		} else {
-			list.Row().AlignItems(ui.Center).AlignSelf(ui.Start)
+			list.Style(sty.Direction(sty.Horizontal), sty.Align(sty.Center), sty.AlignSelf(sty.Start))
 		}
 		switch p.Variant {
 		case TabsRounded:
-			list.Padding(3).Gap(4).Radius(tk.BorderRadiusLG).Background(tk.BgLayout)
+			list.Style(sty.Padding(3), sty.Gap(4), sty.Radius(tk.BorderRadiusLG), sty.Background(tk.BgLayout))
 			if p.Vertical {
-				list.AlignSelf(ui.Stretch)
+				list.Style(sty.AlignSelf(sty.Stretch))
 			}
 		case TabsSquare:
-			list.Gap(16)
+			list.Style(sty.Gap(16))
 			if p.Vertical {
-				list.InsetShadow(-1, 0, 0, 0, tk.BorderSecondary)
+				list.Style(sty.Shadow(sty.BoxShadow{Inset: true, X: -1, Y: 0, Color: tk.BorderSecondary}))
 			} else {
-				list.InsetShadow(0, -1, 0, 0, tk.BorderSecondary)
+				list.Style(sty.Shadow(sty.BoxShadow{Inset: true, X: 0, Y: -1, Color: tk.BorderSecondary}))
 			}
 		}
 		list.Children(func() {
 			for i, it := range p.Items {
-				tab := tabs.Tab(i).Disabled(it.Disabled).Gap(6).AlignItems(ui.Center).Justify(ui.Center).
-					FontSize(fontSize).FontWeight(500).Shrink(0).Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Ease: motion.EaseOut, Colors: true})
+				tab := tabs.Tab().Disabled(it.Disabled).Style(
+					sty.Gap(6), sty.Align(sty.Center), sty.Justify(sty.Center), sty.FontSize(fontSize),
+					sty.FontWeight(500), sty.NoShrink(true), pageTransition,
+				)
 				switch p.Variant {
 				case TabsSquare:
-					tab.PaddingY(8)
+					tab.Style(sty.Padding(8, 0))
 				case TabsPoint:
-					tab.Padding(8, padding, 14, padding).Radius(tk.BorderRadius)
+					tab.Style(sty.Padding(8, padding, 14, padding), sty.Radius(tk.BorderRadius))
 				default:
-					tab.Height(height).PaddingX(padding).Radius(tk.BorderRadius)
+					tab.Style(sty.Height(height), sty.Padding(0, padding), sty.Radius(tk.BorderRadius))
 				}
-				fg := tk.TextSecondary
-				switch {
-				case it.Disabled:
-					fg = tk.TextDisabled
-					tab.Cursor(ui.CursorNotAllowed)
-				case tab.Hovered():
-					fg = tk.Text
-					tab.Cursor(ui.CursorPointer)
-				case i == *selected:
-					fg = tk.Primary
-					tab.Cursor(ui.CursorPointer)
-				default:
-					tab.Cursor(ui.CursorPointer)
-				}
-				pose := ui.Pose{}
-				if tab.Pressed() && !it.Disabled {
-					pose.Scale = 0.98
-				}
-				tab.TextColor(fg).AnimatePose(pose, tabPress)
+				tab.Style(
+					sty.TextColor(tk.TextSecondary), sty.Cursor(sty.CursorPointer),
+					sty.Checked(sty.TextColor(tk.Primary)), sty.Hover(sty.TextColor(tk.Text)),
+					sty.Pressed(sty.Scale(0.98)),
+					sty.Disabled(sty.TextColor(tk.TextDisabled), sty.Cursor(sty.CursorNotAllowed)),
+				)
 				tab.Children(func() {
-					if i == *selected {
-						tabIndicator(c, tk, p.Variant, p.Vertical, slide)
-					}
+					ui.Show(func() bool { return i == selected.Get() }, func() { tabIndicator(tk, p.Variant, p.Vertical, slide) })
 					if it.Icon != nil {
-						ui.Icon(c, it.Icon).FontSize(fontSize + 2)
+						ui.Icon(it.Icon).Style(sty.FontSize(fontSize + 2))
 					}
-					ui.Text(c, it.Label).SingleLine()
+					ui.Text(it.Label).Style(sty.SingleLine(true))
 				})
 			}
 		})
-		if panel != nil && *selected >= 0 && *selected < len(p.Items) {
-			body := ui.Column(c.Key(*selected)).Grow(1).MinWidth(0)
-			if p.Vertical {
-				body.Padding(0, 0, 0, 12)
-			} else {
-				body.Padding(12, 0, 0, 0)
-			}
-			body.Children(func() { panel(*selected) })
+
+		if panel != nil {
+			ui.Dynamic(func() {
+				i := selected.Get()
+				if i < 0 || i >= len(p.Items) {
+					return
+				}
+				body := ui.Column().Style(sty.Grow(1), sty.MinWidth(0))
+				if p.Vertical {
+					body.Style(sty.Padding(0, 0, 0, 12))
+				} else {
+					body.Style(sty.Padding(12, 0, 0, 0))
+				}
+				body.Children(func() { panel(i) })
+			})
 		}
 	})
 	return root
 }
 
-func tabIndicator(c *ui.Context, tk *theme.Tokens, v TabsVariant, vertical bool, slide ui.ElementTransition) {
-	ind := ui.Box(c).Absolute().ZIndex(-1).IgnoreInput(true).Transition(slide)
+func tabIndicator(tk *theme.Tokens, v TabsVariant, vertical bool, slide sty.Attr) {
+	ind := ui.Box().Style(sty.Position(sty.Absolute), sty.ZIndex(-1)).PassThrough(true).Style(slide)
 	switch v {
 	case TabsSquare:
-		ind.Background(tk.Primary)
+		ind.Style(sty.Background(tk.Primary))
 		if vertical {
-			ind.Top(0).Bottom(0).Right(0).Width(2)
+			ind.Style(sty.Top(0), sty.Bottom(0), sty.Right(0), sty.Width(2))
 		} else {
-			ind.Left(0).Right(0).Bottom(0).Height(2)
+			ind.Style(sty.Left(0), sty.Right(0), sty.Bottom(0), sty.Height(2))
 		}
 	case TabsPoint:
-		ind.Size(5, 5).Radius(2.5).Background(tk.Primary).Bottom(6).LeftPercent(50).Margin(0, 0, 0, -2.5)
+		ind.Style(
+			sty.Width(5), sty.Height(5), sty.Radius(2.5), sty.Background(tk.Primary), sty.Bottom(6),
+			sty.Left(sty.Percent(50)), sty.Margin(0, 0, 0, -2.5),
+		)
 	default:
-		ind.Top(0).Left(0).Right(0).Bottom(0).Radius(tk.BorderRadius).Background(tk.BgElevated)
+		ind.Style(
+			sty.Top(0), sty.Left(0), sty.Right(0), sty.Bottom(0), sty.Radius(tk.BorderRadius),
+			sty.Background(tk.BgElevated),
+		)
 		tk.Elevate(ind, theme.BoxShadowTertiary)
 	}
 }

@@ -3,14 +3,15 @@ package overlay
 import (
 	"time"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/JerichoDing/cogo/pkg/display"
 	"github.com/JerichoDing/cogo/pkg/motion"
 	"github.com/JerichoDing/cogo/pkg/theme"
+	sty "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 type MenuItem struct {
-	// Key is what DropdownMenu returns in the frame the item is chosen.
+	// Key identifies the item passed to OnSelect.
 	Key string
 	// Label is the item's text.
 	Label string
@@ -32,92 +33,73 @@ type MenuItem struct {
 type DropdownMenuProps struct {
 	// Items are the menu's rows, in order.
 	Items []MenuItem
+	// OnSelect receives the chosen item’s key.
+	OnSelect func(key string)
 }
 
-var menuItemTransition = ui.ElementTransition{Duration: 150 * time.Millisecond, Ease: motion.EaseOut, Colors: true}
-
-// DropdownMenu shows a menu of p.Items below a trigger while *open is true. trigger gives the
-// trigger, a button without a look, its look and content, as action.StyleButton does. Pressing the
-// trigger, or Enter, Space or Down on it, opens the menu; it returns the Key of the item chosen in
-// the frame, which closes the menu, or "".
-func DropdownMenu(c *ui.Context, open *bool, p DropdownMenuProps, trigger func(t ui.Element)) string {
-	tk := theme.TokensOf(c)
-	m := ui.MenuBase(c, open)
+// DropdownMenu presents selectable rows beneath a trigger.
+func DropdownMenu(open *ui.Signal[bool], p DropdownMenuProps, trigger func(ui.Element)) {
+	m := ui.MenuBase(open)
 	trigger(m.Trigger)
-	chosen := ""
-	m.Popup(func(panel ui.Element) {
-		panel.Margin(6, 0, 0, 0).Padding(4).Radius(tk.BorderRadius).MinWidth(220).
-			Background(tk.BgElevated).Transition(motion.Popup()).AttachedOrigin()
-		tk.Elevate(panel, theme.BoxShadowSecondary)
-		panel.Children(func() { menuRows(c, tk, m, p.Items, &chosen) })
-	})
-	return chosen
+	menuPopup(m, p, ui.Placement{Side: ui.SideBottom, Align: sty.Start, Offset: 6})
 }
 
-func menuItem(c *ui.Context, tk *theme.Tokens, m ui.MenuParts, it MenuItem) ui.Element {
-	item := m.Item().Disabled(it.Disabled).
-		PaddingY(6).PaddingX(12).MinHeight(32).Radius(tk.BorderRadiusSM).AlignSelf(ui.Stretch).
-		FontSize(14).Transition(menuItemTransition)
-	fg, icon := tk.Text, tk.TextSecondary
-	if it.Danger {
-		fg, icon = tk.Error, tk.Error
-	}
-	switch {
-	case it.Disabled:
-		fg, icon = tk.TextDisabled, tk.TextDisabled
-		item.Opacity(0.5)
-	case item.Pressed():
-		item.Background(tk.FillSecondary)
-	case item.Highlighted() && it.Danger:
-		item.Background(tk.ErrorBg)
-	case item.Highlighted():
-		item.Background(tk.FillTertiary)
-	}
-	item.TextColor(fg)
-	item.Children(func() {
-		ui.Row(c).Grow(1).Children(func() {
-			if it.Icon != nil {
-				ui.Icon(c, it.Icon).FontSize(14).TextColor(icon).Margin(0, 12, 0, 0)
+// ContextMenu opens beside a pointer press or from the focused target's menu key.
+func ContextMenu(target ui.Element, p DropdownMenuProps) {
+	m := ui.ContextMenuBase(target, ui.NewSignal(false))
+	menuPopup(m, p)
+}
+
+func menuPopup(m *ui.MenuParts, p DropdownMenuProps, place ...ui.Placement) {
+	m.Popup(func(panel ui.Element) {
+		tk := theme.SurfaceTokens()
+		panel.Style(
+			sty.Padding(4), sty.Radius(tk.BorderRadius), sty.MinWidth(220), sty.Background(tk.BgElevated),
+			motion.Popup(),
+		)
+		tk.Elevate(panel, theme.BoxShadowSecondary)
+		panel.Children(func() {
+			for _, it := range p.Items {
+				if it.Divider {
+					m.Separator().Style(sty.Height(1), sty.Margin(4, 0), sty.AlignSelf(sty.Stretch), sty.Background(tk.Border))
+					continue
+				}
+				menuItem(tk, m, it).OnClick(func() {
+					if p.OnSelect != nil {
+						p.OnSelect(it.Key)
+					}
+				})
 			}
-			ui.Text(c, it.Label).Grow(1).SingleLine()
+		})
+	}, place...)
+}
+
+func menuItem(tk *theme.Tokens, m *ui.MenuParts, it MenuItem) ui.Element {
+	fg, icon, highlight := tk.Text, tk.TextSecondary, tk.FillTertiary
+	if it.Danger {
+		fg, icon, highlight = tk.Error, tk.Error, tk.ErrorBg
+	}
+	if it.Disabled {
+		fg, icon = tk.TextDisabled, tk.TextDisabled
+	}
+	item := m.Item().Disabled(it.Disabled).Style(sty.Padding(6, 12), sty.MinHeight(32), sty.Radius(tk.BorderRadiusSM), sty.AlignSelf(sty.Stretch),
+		sty.FontSize(14), sty.TextColor(fg), sty.Focused(sty.Background(highlight)), sty.Pressed(sty.Background(tk.FillSecondary)),
+		ui.Animate(&ui.Transition{Colors: true, Animation: ui.Animation{Duration: 150 * time.Millisecond, Ease: motion.EaseOut}}))
+	return item.Children(func() {
+		ui.Row().Style(sty.Grow(1)).Children(func() {
+			if it.Icon != nil {
+				ui.Icon(it.Icon).Style(sty.FontSize(14), sty.TextColor(icon), sty.Margin(0, 12, 0, 0))
+			}
+			ui.Text(it.Label).Style(sty.Grow(1), sty.SingleLine(true))
 			if it.Extra != "" {
-				ui.Text(c, it.Extra).Font("monospace").FontSize(12).TextColor(tk.TextTertiary).Padding(0, 0, 0, 16).SingleLine()
+				ui.Text(it.Extra).Style(
+					sty.Font("monospace"), sty.FontSize(12), sty.TextColor(tk.TextTertiary),
+					sty.Padding(0, 0, 0, 16), sty.SingleLine(true),
+				)
 			}
 			if it.Hotkey != "" {
-				// The cap sits 5 DIPs from the row's top, bottom and end alike, so its glyphs line up
-				// with the icon's 12 DIP inset; the negative margins keep it from growing the 32 DIP row.
-				display.Hotkey(c, it.Hotkey, display.HotkeyProps{Compact: true}).Margin(-2, -7, -2, 16)
+				display.Hotkey(it.Hotkey, display.HotkeyProps{Compact: true}).Style(sty.Margin(-2, -7, -2, 16))
 			}
 		})
 	})
-	return item
-}
-
-// ContextMenu gives target a menu of p.Items that opens where target is clicked with the secondary
-// button, or Control-clicked on macOS, and below it on the menu key or Shift+F10 while it has the
-// focus. It returns the Key of the item chosen in the frame, which closes the menu, or "".
-func ContextMenu(c *ui.Context, target ui.Element, p DropdownMenuProps) string {
-	tk := theme.TokensOf(c)
-	open := ui.Local(target, "contextMenu", func() bool { return false })
-	m := ui.ContextMenuBase(c, target, open)
-	chosen := ""
-	m.Popup(func(panel ui.Element) {
-		panel.Padding(4).Radius(tk.BorderRadius).MinWidth(220).
-			Background(tk.BgElevated).Transition(motion.Popup()).AttachedOrigin()
-		tk.Elevate(panel, theme.BoxShadowSecondary)
-		panel.Children(func() { menuRows(c, tk, m, p.Items, &chosen) })
-	})
-	return chosen
-}
-
-func menuRows(c *ui.Context, tk *theme.Tokens, m ui.MenuParts, items []MenuItem, chosen *string) {
-	for i, it := range items {
-		if it.Divider {
-			ui.Box(c.Key(i)).Height(1).Margin(4, 0).AlignSelf(ui.Stretch).Background(tk.Border)
-			continue
-		}
-		if menuItem(c, tk, m, it).Clicked() && !it.Disabled {
-			*chosen = it.Key
-		}
-	}
 }

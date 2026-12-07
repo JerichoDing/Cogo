@@ -1,17 +1,15 @@
 package editabletext
 
 import (
-	"github.com/egoist/mygo/ui"
 	"github.com/JerichoDing/cogo/pkg/field"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
-var (
-	title   = "Weekly planning"
-	editing bool
-)
-
-func Basic(c *ui.Context) {
-	ui.Column(c).Width(360).Children(func() {
-		field.EditableText(c, &title, &editing, field.EditableTextProps{})
+func Basic() {
+	title := ui.NewSignal("Weekly planning")
+	editing := ui.NewSignal(false)
+	ui.Column().Style(s.Width(360)).Children(func() {
+		field.EditableText(title, editing, field.EditableTextProps{})
 	})
 }

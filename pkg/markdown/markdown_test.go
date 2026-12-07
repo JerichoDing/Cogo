@@ -6,8 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/JerichoDing/cogo/pkg/internal/testkit"
 	"github.com/JerichoDing/cogo/pkg/theme"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 func near(a, b float32) bool { return a-b < 0.01 && b-a < 0.01 }
@@ -32,7 +34,7 @@ func TestThemeDefaultVariant(t *testing.T) {
 		th.TableCellPadding != [2]float32{1, 0.75} {
 		t.Errorf("code %+v, table %+v/%+v/%v", th.CodeBackground, th.TableBorder, th.TableHeader, th.TableCellPadding)
 	}
-	if th.Alerts != [5]ui.Color{tk.Info, tk.Success, tk.Purple, tk.Warning, tk.Error} {
+	if th.Alerts != [5]style.Color{tk.Info, tk.Success, tk.Purple, tk.Warning, tk.Error} {
 		t.Errorf("alerts %+v", th.Alerts)
 	}
 }
@@ -56,10 +58,10 @@ const doc = "# Title\n\nSome **bold** text and a [link](https://github.com/Jeric
 	"```go\npackage main\n\nfunc main() {}\n```\n\n```sh\ngo test ./...\n```\n"
 
 func mdTester(src string, p MarkdownProps) *ui.Tester {
-	return ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Padding(20).Children(func() {
-			Markdown(c, src, p)
+	return ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(style.Padding(20)).Children(func() {
+			Markdown(src, p)
 		})
 	}, 600, 600)
 }
@@ -128,7 +130,7 @@ func TestMarkdownOnLink(t *testing.T) {
 	if !ok {
 		t.Fatal("no link")
 	}
-	tt.ClickAt(info.Bounds.X+5, info.Bounds.Y+info.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: info.Bounds.X + 5, Y: info.Bounds.Y + info.Bounds.H/2})
 	tt.Advance(time.Second)
 	tt.Frame()
 	if got != "https://github.com/JerichoDing/cogo" {
@@ -151,17 +153,19 @@ func TestMarkdownCodeFollowsTextSize(t *testing.T) {
 }
 
 func TestMarkdownThemeFollowsPropsChanges(t *testing.T) {
-	p := MarkdownProps{}
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Padding(20).Children(func() { Markdown(c, "# Title\n\nText", p) })
+	variant := ui.NewSignal(Default)
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(style.Padding(20)).Children(func() {
+			ui.DynamicOn(variant.Get, func(v Variant) { Markdown("# Title\n\nText", MarkdownProps{Variant: v}) })
+		})
 	}, 600, 600)
 	h := func() float32 {
 		info, _ := tt.AccessByRole(ui.RoleHeading, "Title")
 		return info.Bounds.H
 	}
 	before := h()
-	p.Variant = Chat
+	variant.Set(Chat)
 	tt.Frame()
 	if after := h(); after >= before*0.7 {
 		t.Errorf("heading %v tall after switching to Chat, %v before", after, before)
@@ -192,5 +196,44 @@ func TestMarkdownLoadsImages(t *testing.T) {
 	defer mu.Unlock()
 	if len(asked) == 0 || asked[0] != "https://example.com/cat.png" {
 		t.Errorf("LoadImage asked for %q", asked)
+	}
+}
+
+func TestMountedMarkdownFollowsAppearanceWithoutReopeningCode(t *testing.T) {
+	light, dark := *theme.Light(), *theme.Dark()
+	light.FillQuaternary, dark.FillQuaternary = style.Hex("#eeeeef"), style.Hex("#28292a")
+	cfg := theme.NewConfig(light, dark)
+	source := ui.NewSignal("## Heading\n\n```go\npackage main\n```")
+	tt := ui.NewTester(func() {
+		cfg.Apply()
+		Markdown(source, MarkdownProps{FullFeaturedCodeBlock: true})
+	}, 480, 300)
+	header, ok := tt.AccessByRole(ui.RoleButton, "Collapse")
+	if !ok {
+		t.Fatal("missing code disclosure")
+	}
+	tt.ClickAt(ui.Point{X: header.Bounds.X + 4, Y: header.Bounds.Y + 4})
+	tt.Advance(time.Second)
+	check := func(tokens *theme.Tokens) {
+		t.Helper()
+		heading, _ := tt.AccessByRole(ui.RoleHeading, "Heading")
+		if ink := testkit.Ink(tt, 480, heading.Bounds, tokens.BgLayout); !testkit.Near(ink, tokens.Text) {
+			t.Errorf("heading ink %+v, want %+v", ink, tokens.Text)
+		}
+		block, _ := tt.AccessByRole(ui.RoleGroup, "Code, Go")
+		if fill := testkit.PixelAt(tt, 480, block.Bounds.X+block.Bounds.W/2, block.Bounds.Y+2); !testkit.Near(fill, tokens.FillQuaternary) {
+			t.Errorf("code block fill %+v, want %+v", fill, tokens.FillQuaternary)
+		}
+		if _, ok := tt.AccessByRole(ui.RoleButton, "Expand"); !ok {
+			t.Error("code block lost its collapsed state")
+		}
+	}
+	check(&light)
+	tt.SetDark(true)
+	check(&dark)
+	source.Set(source.Peek() + "\n\nNew paragraph")
+	tt.Frame()
+	if !tt.HasText("New paragraph") {
+		t.Error("document stopped following its source after appearance changed")
 	}
 }

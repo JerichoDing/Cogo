@@ -3,11 +3,12 @@ package feedback
 import (
 	"time"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/JerichoDing/cogo/pkg/internal/l10n"
 	"github.com/JerichoDing/cogo/pkg/lucide"
 	"github.com/JerichoDing/cogo/pkg/motion"
 	"github.com/JerichoDing/cogo/pkg/theme"
+	sty "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 type AlertType int
@@ -38,40 +39,46 @@ type AlertProps struct {
 	Description string
 	// NoIcon hides the type's icon.
 	NoIcon bool
-	// Closed, if set, shows a close button, which sets *Closed to true; the alert shows nothing
+	// Closed, if set, shows a close button, which sets Closed to true; the alert shows nothing
 	// while it is true.
-	Closed *bool
+	Closed *ui.Signal[bool]
 	// Selectable lets people select and copy the title and description, for a message they may
 	// pass on, such as an error's details.
 	Selectable bool
 }
 
-var closeTransition = ui.ElementTransition{Duration: 160 * time.Millisecond, Ease: motion.EaseOut, Colors: true}
+var closeTransition = ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 160 * time.Millisecond, Ease: motion.EaseOut}, Colors: true})
 
 // Alert shows a message with the icon and color of its type.
-func Alert(c *ui.Context, title string, p AlertProps) ui.Element {
-	if p.Closed != nil && *p.Closed {
-		return ui.Element{}
-	}
-	tk := theme.TokensOf(c)
+func Alert(title string, p AlertProps) ui.Element {
+	tk := theme.SurfaceTokens()
 	accent, icon, share, ring := alertTone(tk, p.Type)
 	detailed := p.Description != ""
 
-	root := ui.Row(c).Gap(10).AlignSelf(ui.Stretch).AlignItems(ui.Start).Radius(tk.BorderRadius).
-		FontSize(14).TextColor(tk.Text).Transition(motion.Collapse())
+	root := ui.Row().Style(
+		sty.Gap(10), sty.AlignSelf(sty.Stretch), sty.Align(sty.Start), sty.Radius(tk.BorderRadius),
+		sty.FontSize(14), sty.TextColor(tk.Text), motion.Collapse(),
+	)
+	if p.Closed != nil {
+		root.Hidden(p.Closed)
+	}
 	switch {
 	case p.Variant == Plain:
-		root.Padding(2, 0)
+		root.Style(sty.Padding(2, 0))
 	case detailed:
-		root.Padding(12, 14)
+		root.Style(sty.Padding(12, 14))
 	default:
-		root.Padding(10, 12)
+		root.Style(sty.Padding(10, 12))
 	}
 	switch p.Variant {
 	case Soft:
-		root.Background(theme.Mix(tk.BgContainer, accent, share)).InsetShadow(0, 0, 0, 1, accent.Alpha(ring))
+		light, dark := theme.AppearanceTokens()
+		lightAccent, _, _, _ := alertTone(light, p.Type)
+		darkAccent, _, _, _ := alertTone(dark, p.Type)
+		tint := sty.LightDark(theme.Mix(light.BgContainer, lightAccent, share), theme.Mix(dark.BgContainer, darkAccent, share))
+		root.Style(sty.Background(tint), sty.Shadow(sty.BoxShadow{Inset: true, Spread: 1, Color: accent.Alpha(ring)}))
 	case Outlined:
-		root.InsetShadow(0, 0, 0, 1, tk.BorderSecondary)
+		root.Style(sty.Shadow(sty.BoxShadow{Inset: true, Spread: 1, Color: tk.BorderSecondary}))
 	}
 
 	root.Children(func() {
@@ -80,30 +87,33 @@ func Alert(c *ui.Context, title string, p AlertProps) ui.Element {
 			if detailed {
 				glyph = 18
 			}
-			ui.Row(c).Height(20).AlignItems(ui.Center).Shrink(0).Children(func() {
-				ui.Icon(c, icon()).FontSize(glyph).TextColor(accent)
+			ui.Row().Style(sty.Height(20), sty.Align(sty.Center), sty.NoShrink(true)).Children(func() {
+				ui.Icon(icon()).Style(sty.FontSize(glyph), sty.TextColor(accent))
 			})
 		}
-		ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-			heading := ui.Text(c, title).FontWeight(500).LineHeight(20.0 / 14)
+		ui.Column().Style(sty.Grow(1), sty.MinWidth(0)).Children(func() {
+			heading := ui.Text(title).Style(sty.FontWeight(500), sty.LineHeight(20.0/14))
 			if p.Selectable {
 				heading.Selectable()
 			}
 			if detailed {
-				description := ui.Text(c, p.Description).FontSize(13).LineHeight(20.0 / 13).TextColor(tk.TextSecondary)
+				description := ui.Text(p.Description).Style(
+					sty.FontSize(13), sty.LineHeight(20.0/13), sty.TextColor(tk.TextSecondary),
+				)
 				if p.Selectable {
 					description.Selectable()
 				}
 			}
 		})
-		if p.Closed != nil && closeButton(c, tk).Clicked() {
-			*p.Closed = true
+
+		if p.Closed != nil {
+			closeButton(tk).OnClick(func() { p.Closed.Set(true) })
 		}
 	})
 	return root
 }
 
-func alertTone(tk *theme.Tokens, t AlertType) (accent ui.Color, icon func() *ui.SVG, share, ring float32) {
+func alertTone(tk *theme.Tokens, t AlertType) (accent sty.Color, icon func() *ui.SVG, share, ring float32) {
 	switch t {
 	case Success:
 		return tk.Success, lucide.CircleCheck, 0.05, 0.14
@@ -117,17 +127,17 @@ func alertTone(tk *theme.Tokens, t AlertType) (accent ui.Color, icon func() *ui.
 	return tk.Info, lucide.Info, 0.05, 0.14
 }
 
-func closeButton(c *ui.Context, tk *theme.Tokens) ui.Element {
-	b := ui.ButtonBase(c).Label(l10n.Text(c, "close")).Size(32, 32).Radius(tk.BorderRadiusSM).Margin(-6, -4, -6, 0).
-		Shrink(0).Cursor(ui.CursorPointer).Transition(closeTransition)
-	if b.Hovered() {
-		b.Background(tk.FillTertiary).TextColor(tk.Text)
-	} else {
-		b.TextColor(tk.TextTertiary)
-	}
-	if b.Pressed() {
-		b.Scale(0.96, 0.96)
-	}
-	b.Children(func() { ui.Icon(c, lucide.X()).FontSize(16) })
+func closeButton(tk *theme.Tokens) ui.Element {
+	b := ui.ButtonBase().Label(l10n.Text("close")).Style(
+		sty.Width(32), sty.Height(32), sty.Radius(tk.BorderRadiusSM), sty.Margin(-6, -4, -6, 0),
+		sty.NoShrink(true), sty.Cursor(sty.CursorPointer), closeTransition,
+	)
+
+	b.Style(
+		sty.TextColor(tk.TextTertiary),
+		sty.Hover(sty.Background(tk.FillTertiary), sty.TextColor(tk.Text)),
+		sty.Pressed(sty.Scale(.96)),
+	)
+	b.Children(func() { ui.Icon(lucide.X()).Style(sty.FontSize(16)) })
 	return b
 }

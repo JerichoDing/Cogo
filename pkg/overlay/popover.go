@@ -1,9 +1,10 @@
 package overlay
 
 import (
-	"github.com/egoist/mygo/ui"
 	"github.com/JerichoDing/cogo/pkg/motion"
 	"github.com/JerichoDing/cogo/pkg/theme"
+	sty "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 type PopoverProps struct {
@@ -11,19 +12,14 @@ type PopoverProps struct {
 	Placement Placement
 }
 
-// Popover shows content in a panel by anchor while *open is true. Clicking anchor opens and closes
-// it; pressing outside it or Escape closes it. It returns the panel, empty while closed.
-func Popover(c *ui.Context, anchor ui.Element, open *bool, p PopoverProps, content func()) ui.Element {
-	if anchor.Clicked() {
-		*open = !*open
-	}
-	tk := theme.TokensOf(c)
-	return ui.PopoverBase(c, anchor, open, func(panel ui.Element) {
-		attach(panel, anchor, p.Placement, 6)
-		panel.Padding(12).Radius(tk.BorderRadius).MinWidth(120).
-			Background(tk.BgElevated).TextColor(tk.Text).FontSize(tk.FontSize).
-			Transition(motion.Toward(motion.Popup(), p.Placement.side()))
+// Popover shows content beside anchor whenever open is true.
+func Popover(anchor ui.Element, open *ui.Signal[bool], p PopoverProps, content func()) {
+	anchor.OnClick(func() { open.Set(!open.Peek()) })
+	ui.PopoverBase(anchor, open, func(panel ui.Element) {
+		tk := theme.SurfaceTokens()
+		panel.Style(sty.Padding(12), sty.Radius(tk.BorderRadius), sty.MinWidth(120),
+			sty.Background(tk.BgElevated), sty.TextColor(tk.Text), sty.FontSize(tk.FontSize), motion.Popup())
 		tk.Elevate(panel, theme.BoxShadowSecondary)
 		panel.Children(content)
-	})
+	}, p.Placement.at(6))
 }

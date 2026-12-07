@@ -3,14 +3,14 @@ package home
 import (
 	"testing"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/JerichoDing/cogo/pkg/theme"
+	"github.com/egoist/mygo/ui"
 )
 
 func ogTester() *ui.Tester {
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		OG(c)
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		OG()
 	}, 1280, 640)
 	tt.SetDark(true)
 	tt.Frame()

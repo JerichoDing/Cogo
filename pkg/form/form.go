@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"sync"
 	"time"
+
+	"github.com/egoist/mygo/ui"
 )
 
 type ValidateOn int
@@ -28,8 +30,7 @@ const (
 )
 
 // Form keeps what a form knows besides its values: the values it started from, which fields were
-// touched, their errors and the checks still running. The app edits Values directly, binding its
-// controls to its fields.
+// touched, their errors and the checks still running. Bind connects controls to fields in Values.
 type Form[T any] struct {
 	Values   T
 	baseline T
@@ -38,16 +39,60 @@ type Form[T any] struct {
 
 // New returns a form whose Values and baseline, for IsDirty and Reset, are initial.
 func New[T any](initial T) *Form[T] {
-	return &Form[T]{Values: deepCopy(initial), baseline: deepCopy(initial), host: host{fields: map[string]*fieldState{}}}
+	return &Form[T]{Values: deepCopy(initial), baseline: deepCopy(initial), host: host{fields: map[string]*fieldState{}, bindings: map[any]binding{}, revision: ui.NewSignal(0).OwnedWrite()}}
 }
 
-// IsDirty reports whether Values differ from the values the form started from or last submitted.
-func (f *Form[T]) IsDirty() bool { return !reflect.DeepEqual(f.Values, f.baseline) }
+// Bind returns the signal editing a field of Values. Reuse it in controls and FieldProps.Value.
+func Bind[T, V any](f *Form[T], ptr *V) *ui.Signal[V] {
+	if b, ok := f.bindings[ptr]; ok {
+		return b.signal.(*ui.Signal[V])
+	}
+	equal := func(a, b V) bool { return reflect.DeepEqual(a, b) }
+	sig := ui.NewSignalFunc(deepCopy(*ptr), equal)
+	f.bindings[ptr] = binding{sig, func() { sig.Set(deepCopy(*ptr)) }}
+	ui.WatchFunc(sig.Get, func(v, prev V) { *ptr = deepCopy(v) }, equal)
+	ui.OnCleanup(func() { delete(f.bindings, ptr) })
+	return sig
+}
 
-// Reset puts back the values the form started from or last submitted, and forgets its errors.
+type binding struct {
+	signal any
+	reset  func()
+}
+
+// IsDirty reports whether Values differ from the last saved values.
+func (f *Form[T]) IsDirty() bool {
+	_ = f.revision.Get()
+	return !reflect.DeepEqual(f.Values, f.baseline)
+}
+
+// Reset restores the initial or last submitted values and clears validation.
 func (f *Form[T]) Reset() {
 	f.Values = deepCopy(f.baseline)
-	f.clear()
+	for _, b := range f.bindings {
+		b.reset()
+	}
+	for _, fs := range f.fields {
+		if fs.cancel != nil {
+			fs.cancel()
+		}
+		fs.token++
+		fs.cancel = nil
+		fs.validating = false
+		fs.err, fs.server = "", ""
+		fs.touched, fs.edited = false, false
+		if fs.read != nil {
+			fs.last = deepCopy(fs.read())
+			fs.p.Value = fs.last
+		}
+	}
+	f.submitCount = 0
+	f.submitting = false
+	if f.cancelChange != nil {
+		f.cancelChange()
+		f.cancelChange = nil
+	}
+	f.refresh()
 }
 
 // ResetTo makes values the form's new baseline and Values.
@@ -57,31 +102,36 @@ func (f *Form[T]) ResetTo(values T) {
 }
 
 type asyncResult struct {
+	field *fieldState
 	name  string
 	token int
 	err   string
 }
 
 type fieldState struct {
-	p                FieldProps
-	last             any
-	seen, registered bool
-	err, server      string
-	touched, edited  bool
-	focused          bool
-	validating       bool
-	token            int
-	cancel           context.CancelFunc
+	read            func() any
+	p               FieldProps
+	last            any
+	seen            bool
+	err, server     string
+	touched, edited bool
+	focused         bool
+	validating      bool
+	token           int
+	cancel          context.CancelFunc
 }
 
 type host struct {
+	revision      *ui.Signal[int]
+	bindings      map[any]binding
+	cancelChange  func()
+	finish        func()
+	valuesChanged func()
 	view          viewSettings
 	fields        map[string]*fieldState
 	order         []string
 	submitCount   int
 	submitting    bool
-	changed       bool
-	changePending bool
 	groupFields   int
 	wake          func()
 	mu            sync.Mutex
@@ -99,10 +149,13 @@ type viewSettings struct {
 	validateOn          ValidateOn
 }
 
+func (h *host) refresh() { h.revision.Set(h.revision.Peek() + 1) }
+
 func (h *host) formHost() *host { return h }
 
 // Error returns the error the field named name shows, or "".
 func (h *host) Error(name string) string {
+	_ = h.revision.Get()
 	if fs := h.fields[name]; fs != nil {
 		if fs.server != "" {
 			return fs.server
@@ -116,10 +169,12 @@ func (h *host) Error(name string) string {
 func (h *host) SetError(name, err string) {
 	fs := h.field(name)
 	fs.server = err
+	h.refresh()
 }
 
 // Validating reports whether a check of the field named name is still running.
 func (h *host) Validating(name string) bool {
+	_ = h.revision.Get()
 	fs := h.fields[name]
 	return fs != nil && fs.validating
 }
@@ -131,16 +186,6 @@ func (h *host) field(name string) *fieldState {
 		h.fields[name] = fs
 	}
 	return fs
-}
-
-func (h *host) clear() {
-	for _, fs := range h.fields {
-		if fs.cancel != nil {
-			fs.cancel()
-		}
-	}
-	h.fields = map[string]*fieldState{}
-	h.submitCount, h.submitting = 0, false
 }
 
 func (h *host) shouldValidate(fs *fieldState, t trigger) bool {
@@ -207,7 +252,7 @@ func (h *host) run(name string, fs *fieldState) {
 			return
 		}
 		h.mu.Lock()
-		h.results = append(h.results, asyncResult{name: name, token: token, err: err})
+		h.results = append(h.results, asyncResult{field: fs, name: name, token: token, err: err})
 		h.mu.Unlock()
 		if wake != nil {
 			wake()
@@ -221,7 +266,7 @@ func (h *host) drain() {
 	h.results = nil
 	h.mu.Unlock()
 	for _, r := range results {
-		if fs := h.fields[r.name]; fs != nil && fs.token == r.token {
+		if fs := h.fields[r.name]; fs != nil && fs == r.field && fs.token == r.token {
 			fs.err, fs.validating = r.err, false
 		}
 	}
@@ -256,16 +301,16 @@ func (h *host) validateAll() {
 
 func (h *host) observe(name string, p FieldProps, focused bool) *fieldState {
 	fs := h.field(name)
-	fs.p, fs.registered = p, true
-	h.order = append(h.order, name)
+	fs.p = p
 	if !fs.seen {
+		h.order = append(h.order, name)
 		fs.seen, fs.last, fs.focused = true, deepCopy(p.Value), focused
 		return fs
 	}
-	if !reflect.DeepEqual(p.Value, fs.last) {
+	changed := !reflect.DeepEqual(p.Value, fs.last)
+	if changed {
 		fs.last = deepCopy(p.Value)
 		fs.touched, fs.edited, fs.server = true, true, ""
-		h.changed = true
 		h.schedule(name, fs, onChange)
 		for other, ofs := range h.fields {
 			if other != name && ofs.touched && contains(ofs.p.Deps, name) {
@@ -278,6 +323,10 @@ func (h *host) observe(name string, p FieldProps, focused bool) *fieldState {
 		h.schedule(name, fs, onBlur)
 	}
 	fs.focused = focused
+	if changed && h.valuesChanged != nil {
+		h.valuesChanged()
+	}
+	h.refresh()
 	return fs
 }
 

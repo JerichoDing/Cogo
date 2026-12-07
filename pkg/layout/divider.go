@@ -1,8 +1,9 @@
 package layout
 
 import (
-	"github.com/egoist/mygo/ui"
 	"github.com/JerichoDing/cogo/pkg/theme"
+	sty "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 type DividerProps struct {
@@ -17,29 +18,30 @@ type DividerProps struct {
 
 // Divider draws a thin line between content: across its column, or upright between the items of a
 // row with Vertical.
-func Divider(c *ui.Context, p DividerProps) ui.Element {
-	tk := theme.TokensOf(c)
+func Divider(p DividerProps) ui.Element {
+	tk := theme.SurfaceTokens()
 	if p.Vertical {
-		return line(c, tk, p.Dashed).Width(1).Height(tk.FontSize).AlignSelf(ui.Center)
+		return line(tk, p.Dashed).Style(sty.Width(1), sty.Height(tk.FontSize), sty.AlignSelf(sty.Center))
 	}
 	if p.Label == "" {
-		return line(c, tk, p.Dashed).Height(1).AlignSelf(ui.Stretch)
+		return line(tk, p.Dashed).Style(sty.Height(1), sty.AlignSelf(sty.Stretch))
 	}
-	row := ui.Row(c).Gap(12).AlignSelf(ui.Stretch).AlignItems(ui.Center)
+	row := ui.Row().Style(sty.Gap(12), sty.AlignSelf(sty.Stretch), sty.Align(sty.Center))
 	row.Children(func() {
-		line(c, tk, p.Dashed).Height(1).Grow(1)
-		ui.Text(c, p.Label).FontSize(12).TextColor(tk.TextDescription).SingleLine()
-		line(c, tk, p.Dashed).Height(1).Grow(1)
+		line(tk, p.Dashed).Style(sty.Height(1), sty.Grow(1))
+
+		ui.Text(p.Label).Style(sty.FontSize(12), sty.TextColor(tk.TextDescription), sty.SingleLine(true))
+		line(tk, p.Dashed).Style(sty.Height(1), sty.Grow(1))
 	})
 	return row
 }
 
-func line(c *ui.Context, tk *theme.Tokens, dashed bool) ui.Element {
+func line(tk *theme.Tokens, dashed bool) ui.Element {
 	color := tk.BorderSecondary
 	if !dashed {
-		return ui.Box(c).Shrink(0).Background(color)
+		return ui.Box().Style(sty.NoShrink(true), sty.Background(color))
 	}
-	return ui.Box(c).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
+	return ui.Box().Style(sty.NoShrink(true)).Draw(func(p *ui.Painter, r ui.Rect) {
 		const dash, gap = 4, 4
 		if r.W >= r.H {
 			for x := r.X; x < r.X+r.W; x += dash + gap {

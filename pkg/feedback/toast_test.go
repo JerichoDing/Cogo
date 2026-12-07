@@ -4,29 +4,35 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/JerichoDing/cogo/pkg/internal/testkit"
 	"github.com/JerichoDing/cogo/pkg/theme"
+	"github.com/egoist/mygo/ui"
 )
 
-func toastTester(show *[]ToastProps) *ui.Tester {
-	return ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		for _, t := range *show {
-			ShowToast(c, t)
-		}
-		*show = nil
-		ToastHost(c, ToastHostProps{})
+func toastText(tt *ui.Tester, title string) (ui.Rect, bool) {
+	info, ok := tt.AccessByRole(ui.RoleText, title)
+	return info.Bounds, ok
+}
+
+func toastTester(show *ui.Signal[[]ToastProps]) *ui.Tester {
+	return ui.NewTester(func() {
+		theme.Apply()
+		ui.Effect(func() {
+			for _, t := range show.Get() {
+				ShowToast(t)
+			}
+		})
+		ToastHost(ToastHostProps{})
 	}, 800, 600)
 }
 
 func TestToastShowsAtTheBottomRight(t *testing.T) {
 	tk := theme.Light()
-	show := []ToastProps{{Title: "Saved", Description: "Your draft is safe.", Type: ToastSuccess}}
-	tt := toastTester(&show)
+	show := ui.NewSignalFunc([]ToastProps{{Title: "Saved", Description: "Your draft is safe.", Type: ToastSuccess}}, nil)
+	tt := toastTester(show)
 	tt.Frame()
 	tt.Advance(time.Second)
-	title, ok := tt.Find("Saved")
+	title, ok := toastText(tt, "Saved")
 	if !ok {
 		t.Fatal("no toast")
 	}
@@ -43,12 +49,12 @@ func TestToastShowsAtTheBottomRight(t *testing.T) {
 }
 
 func TestToastEntersFromBelow(t *testing.T) {
-	show := []ToastProps{{Title: "Saved"}}
-	tt := toastTester(&show)
+	show := ui.NewSignalFunc([]ToastProps{{Title: "Saved"}}, nil)
+	tt := toastTester(show)
 	tt.Frame()
 	tt.Advance(time.Second)
-	rest, _ := tt.Find("Saved")
-	show = []ToastProps{{Title: "Copied"}}
+	rest, _ := toastText(tt, "Saved")
+	show.Set([]ToastProps{{Title: "Copied"}})
 	tt.Frame()
 	tt.Advance(40 * time.Millisecond)
 	tt.Frame()
@@ -59,15 +65,15 @@ func TestToastEntersFromBelow(t *testing.T) {
 
 func TestToastsStackAndExpandOnHover(t *testing.T) {
 	tk := theme.Light()
-	show := []ToastProps{{Title: "First"}}
-	tt := toastTester(&show)
+	show := ui.NewSignalFunc([]ToastProps{{Title: "First"}}, nil)
+	tt := toastTester(show)
 	tt.Frame()
 	tt.Advance(time.Second)
-	show = []ToastProps{{Title: "Second"}}
+	show.Set([]ToastProps{{Title: "Second"}})
 	tt.Frame()
 	tt.Advance(time.Second)
 	tt.Frame()
-	front, _ := tt.Find("Second")
+	front, _ := toastText(tt, "Second")
 	frontTop := front.Y - 12
 	if got := testkit.PixelAt(tt, 800, 600, frontTop-6); !testkit.Near(got, tk.BgElevated) {
 		t.Errorf("collapsed: %+v just above the front toast, want the older one peeking", got)
@@ -75,26 +81,26 @@ func TestToastsStackAndExpandOnHover(t *testing.T) {
 	if got := testkit.PixelAt(tt, 800, 600, frontTop-20); !testkit.Near(got, tk.BgLayout) {
 		t.Errorf("collapsed: %+v 20 DIPs above the front toast, want only a 12 DIP peek", got)
 	}
-	tt.Move(600, front.Y)
+	tt.MoveTo(ui.Point{X: 600, Y: front.Y})
 	tt.Advance(time.Second)
 	tt.Frame()
-	older, _ := tt.Find("First")
-	front, _ = tt.Find("Second")
+	older, _ := toastText(tt, "First")
+	front, _ = toastText(tt, "Second")
 	if gap := (front.Y - 12) - (older.Y + older.H + 12); gap < 11 || gap > 13 {
 		t.Errorf("expanded: %v DIPs between toasts, want 12", gap)
 	}
 }
 
 func TestToastCloseButton(t *testing.T) {
-	show := []ToastProps{{Title: "Saved", Timeout: -1}}
-	tt := toastTester(&show)
+	show := ui.NewSignalFunc([]ToastProps{{Title: "Saved", Timeout: -1}}, nil)
+	tt := toastTester(show)
 	tt.Frame()
 	tt.Advance(time.Second)
 	info, ok := tt.AccessByRole(ui.RoleButton, "Close")
 	if !ok {
 		t.Fatal("no Close button")
 	}
-	tt.ClickAt(info.Bounds.X+info.Bounds.W/2, info.Bounds.Y+info.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: info.Bounds.X + info.Bounds.W/2, Y: info.Bounds.Y + info.Bounds.H/2})
 	tt.Advance(time.Second)
 	tt.Frame()
 	if tt.HasText("Saved") {
@@ -104,15 +110,15 @@ func TestToastCloseButton(t *testing.T) {
 
 func twoToasts(t *testing.T) (*ui.Tester, ui.Rect) {
 	t.Helper()
-	show := []ToastProps{{Title: "First"}}
-	tt := toastTester(&show)
+	show := ui.NewSignalFunc([]ToastProps{{Title: "First"}}, nil)
+	tt := toastTester(show)
 	tt.Frame()
 	tt.Advance(time.Second)
-	show = []ToastProps{{Title: "Second"}}
+	show.Set([]ToastProps{{Title: "Second"}})
 	tt.Frame()
 	tt.Advance(time.Second)
 	tt.Frame()
-	front, _ := tt.Find("Second")
+	front, _ := toastText(tt, "Second")
 	return tt, front
 }
 
@@ -130,11 +136,11 @@ func TestToastOlderLayerPeeksExactly12(t *testing.T) {
 
 func TestToastFrontStaysPutWhileTheStackSpreads(t *testing.T) {
 	tt, front := twoToasts(t)
-	tt.Move(600, front.Y)
+	tt.MoveTo(ui.Point{X: 600, Y: front.Y})
 	for i := 0; i < 8; i++ {
 		tt.Advance(25 * time.Millisecond)
 		tt.Frame()
-		if r, _ := tt.Find("Second"); r.Y < front.Y-0.5 || r.Y > front.Y+0.5 {
+		if r, _ := toastText(tt, "Second"); r.Y < front.Y-0.5 || r.Y > front.Y+0.5 {
 			t.Fatalf("%d ms into spreading: front toast at y %v, want it to stay at %v", (i+1)*25, r.Y, front.Y)
 		}
 	}

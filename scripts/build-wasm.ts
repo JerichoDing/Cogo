@@ -36,7 +36,10 @@ async function build(): Promise<string> {
   await rename(tmp, join(outDir, name));
 
   const { stdout: goroot } = await go(['env', 'GOROOT']);
-  await copyFile(join(goroot.trim(), 'lib', 'wasm', 'wasm_exec.js'), join(outDir, 'wasm_exec.js'));
+  // Go's module cache may install the runtime read-only. Replace it atomically on rebuilds.
+  const runtime = join(outDir, `.wasm_exec-${process.pid}.js`);
+  await copyFile(join(goroot.trim(), 'lib', 'wasm', 'wasm_exec.js'), runtime);
+  await rename(runtime, join(outDir, 'wasm_exec.js'));
 
   const page = await readFile(join(root, 'web', 'mygo', 'index.html'), 'utf8');
   await writeFile(

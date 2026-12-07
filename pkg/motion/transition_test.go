@@ -4,33 +4,34 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 func playTime(tt *ui.Tester) time.Duration {
-	const step = 5 * time.Millisecond
+	const step = 16 * time.Millisecond
 	elapsed := time.Duration(0)
-	for tt.FramePending() && elapsed < 3*time.Second {
-		tt.Advance(step)
+	for tt.FrameRequested() && elapsed < 3*time.Second {
+		tt.Frame()
 		elapsed += step
 	}
-	return elapsed
+	return elapsed + step
 }
 
-func enterExitTimes(t *testing.T, tr ui.ElementTransition) (enter, exit time.Duration) {
+func enterExitTimes(t *testing.T, tr s.Attr) (enter, exit time.Duration) {
 	t.Helper()
-	shown := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Center().Children(func() {
-			if shown {
-				ui.Box(c).Key("panel").Size(120, 80).Background(ui.RGB(30, 30, 30)).Transition(tr)
-			}
+	shown := ui.NewSignal(false)
+	tt := ui.NewTester(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			ui.Show(shown, func() {
+				ui.Box().Key("panel").Style(s.Width(120), s.Height(80), s.Background(s.RGB(30, 30, 30)), tr)
+			})
 		})
 	}, 300, 300)
-	shown = true
+	shown.Set(true)
 	tt.Frame()
 	enter = playTime(tt)
-	shown = false
+	shown.Set(false)
 	tt.Frame()
 	exit = playTime(tt)
 	return enter, exit
@@ -46,7 +47,7 @@ func near(got, want time.Duration) bool {
 func TestPresetEnterAndExitDurations(t *testing.T) {
 	cases := []struct {
 		name        string
-		tr          ui.ElementTransition
+		tr          s.Attr
 		enter, exit time.Duration
 	}{
 		{"popup", Popup(), 150 * time.Millisecond, 75 * time.Millisecond},
@@ -72,34 +73,21 @@ func TestTooltipExitsFast(t *testing.T) {
 }
 
 func TestDrawerComesFromItsSide(t *testing.T) {
-	for _, c := range []struct {
-		side   Side
-		xp, yp float32
-	}{{Right, 100, 0}, {Left, -100, 0}, {Bottom, 0, 100}, {Top, 0, -100}} {
-		m := Drawer(c.side).Enter
-		if m.XPercent != c.xp || m.YPercent != c.yp || m.Opacity != 1 {
-			t.Errorf("Drawer(%v).Enter = %+v", c.side, *m)
+	for _, side := range []Side{Left, Right, Top, Bottom} {
+		shown := ui.NewSignal(false)
+		var panel ui.Element
+		tt := ui.NewTester(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				ui.Show(shown, func() { panel = ui.Box().Style(s.Width(100), s.Height(100), Drawer(side), s.Background(s.Hex("#999"))) })
+			})
+		}, 400, 400)
+		shown.Set(true)
+		tt.Frame()
+		start := panel.Bounds()
+		tt.Advance(time.Second)
+		end := panel.Bounds()
+		if (side == Left && start.X >= end.X) || (side == Right && start.X <= end.X) || (side == Top && start.Y >= end.Y) || (side == Bottom && start.Y <= end.Y) {
+			t.Errorf("side %v moved from %v to %v", side, start, end)
 		}
-	}
-}
-
-func TestTowardTurnsTheOffsetToStartAtTheAnchor(t *testing.T) {
-	cases := []struct {
-		side Side
-		x, y float32
-	}{{Bottom, 0, -6}, {Top, 0, 6}, {Right, -6, 0}, {Left, 6, 0}}
-	for _, c := range cases {
-		tr := Toward(Popup(), c.side)
-		for name, m := range map[string]*ui.Motion{"enter": tr.Enter, "exit": tr.Exit} {
-			if m.X != c.x || m.Y != c.y {
-				t.Errorf("side %v %s = (%v, %v), want (%v, %v)", c.side, name, m.X, m.Y, c.x, c.y)
-			}
-			if m.Scale != 0.96 || !m.Flip {
-				t.Errorf("side %v %s lost scale or flip: %+v", c.side, name, m)
-			}
-		}
-	}
-	if p := Popup(); p.Enter.Y != -6 {
-		t.Errorf("Toward changed the preset it was given: %+v", p.Enter)
 	}
 }

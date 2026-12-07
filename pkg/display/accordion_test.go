@@ -4,23 +4,24 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/JerichoDing/cogo/pkg/internal/testkit"
 	"github.com/JerichoDing/cogo/pkg/theme"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
-func accordionTester(open map[string]bool, p AccordionProps) *ui.Tester {
+func accordionTester(open *ui.Set[string], p AccordionProps) *ui.Tester {
 	p.Items = []AccordionItem{{Key: "a", Title: "Billing"}, {Key: "b", Title: "Security"}, {Key: "c", Title: "Members"}}
-	return ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Width(440).Padding(0, 20).Children(func() {
-			Accordion(c, open, p, func(key string) { ui.Text(c, "Panel "+key) })
+	return ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(style.Width(440), style.Padding(0, 20)).Children(func() {
+			Accordion(open, p, func(key string) { ui.Text("Panel " + key) })
 		})
 	}, 440, 400)
 }
 
 func TestAccordionOpensAndClosesSections(t *testing.T) {
-	open := map[string]bool{}
+	open := ui.NewSet[string]()
 	tt := accordionTester(open, AccordionProps{})
 	if tt.HasText("Panel a") {
 		t.Fatal("panel shows while closed")
@@ -31,7 +32,7 @@ func TestAccordionOpensAndClosesSections(t *testing.T) {
 	}
 	tt.Advance(time.Second)
 	tt.Frame()
-	if !open["a"] || !tt.HasText("Panel a") {
+	if !open.Has("a") || !tt.HasText("Panel a") {
 		t.Fatalf("clicking Billing: open %v, texts %q", open, tt.Texts())
 	}
 	if moved, _ := tt.Find("Security"); moved.Y <= sec.Y {
@@ -41,31 +42,31 @@ func TestAccordionOpensAndClosesSections(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
-	if !open["a"] || !open["b"] {
+	if !open.Has("a") || !open.Has("b") {
 		t.Errorf("sections open on their own: %v", open)
 	}
 	tt.Click("Billing")
 	tt.Advance(time.Second)
 	tt.Frame()
-	if open["a"] || tt.HasText("Panel a") {
+	if open.Has("a") || tt.HasText("Panel a") {
 		t.Errorf("clicking Billing again: open %v", open)
 	}
 }
 
 func TestAccordionSingleKeepsOneOpen(t *testing.T) {
-	open := map[string]bool{}
+	open := ui.NewSet[string]()
 	tt := accordionTester(open, AccordionProps{Single: true})
 	tt.Click("Billing")
 	tt.Advance(time.Second)
 	tt.Click("Security")
 	tt.Advance(time.Second)
-	if open["a"] || !open["b"] {
+	if open.Has("a") || !open.Has("b") {
 		t.Errorf("single: %v, want only b", open)
 	}
 }
 
 func TestAccordionPanelAnimatesOpen(t *testing.T) {
-	open := map[string]bool{}
+	open := ui.NewSet[string]()
 	tt := accordionTester(open, AccordionProps{})
 	sec, _ := tt.Find("Security")
 	tt.Click("Billing")
@@ -82,12 +83,12 @@ func TestAccordionPanelAnimatesOpen(t *testing.T) {
 
 func TestAccordionVariants(t *testing.T) {
 	tk := theme.Light()
-	tt := accordionTester(map[string]bool{}, AccordionProps{Variant: AccordionFilled})
+	tt := accordionTester(ui.NewSet[string](), AccordionProps{Variant: AccordionFilled})
 	b, _ := tt.Find("Billing")
 	if got := testkit.PixelAt(tt, 440, 24, b.Y+b.H/2); !testkit.Near(got, testkit.Over(tk.BgLayout, tk.FillTertiary)) {
 		t.Errorf("filled header %+v, want FillTertiary", got)
 	}
-	tt = accordionTester(map[string]bool{}, AccordionProps{Variant: AccordionOutlined})
+	tt = accordionTester(ui.NewSet[string](), AccordionProps{Variant: AccordionOutlined})
 	if got := testkit.PixelAt(tt, 440, 20.5, 30); !testkit.Near(got, testkit.Over(tk.BgLayout, tk.BorderSecondary)) {
 		t.Errorf("outlined edge %+v, want BorderSecondary", got)
 	}
@@ -100,16 +101,19 @@ func TestAccordionVariants(t *testing.T) {
 
 func darkestIn(tt *ui.Tester, width int, r ui.Rect) float32 {
 	d := float32(1)
+	img := tt.Image()
+	scale := float32(img.Bounds().Dx()) / float32(width)
 	for y := r.Y; y < r.Y+r.H; y++ {
 		for x := r.X; x < r.X+r.W; x++ {
-			d = min(d, luminance(testkit.PixelAt(tt, width, x, y)))
+			px := img.RGBAAt(int(x*scale), int(y*scale))
+			d = min(d, luminance(style.RGB(px.R, px.G, px.B)))
 		}
 	}
 	return d
 }
 
 func TestAccordionContentFadesIn(t *testing.T) {
-	open := map[string]bool{}
+	open := ui.NewSet[string]()
 	tt := accordionTester(open, AccordionProps{})
 	tt.Click("Billing")
 	tt.Advance(time.Second)

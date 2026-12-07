@@ -8,8 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/JerichoDing/cogo/pkg/theme"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 func tempFiles(t *testing.T, names ...string) []string {
@@ -29,15 +30,15 @@ func tempFiles(t *testing.T, names ...string) []string {
 	return paths
 }
 
-func uploadTester(p UploadProps, content func(c *ui.Context)) *ui.Tester {
-	return ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Padding(20).Children(func() {
+func uploadTester(p UploadProps, content func()) *ui.Tester {
+	return ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(style.Padding(20)).Children(func() {
 			var inner func()
 			if content != nil {
-				inner = func() { content(c) }
+				inner = func() { content() }
 			}
-			Upload(c, p, inner).Label("upload").Width(300)
+			Upload(p, inner).Label("upload").Style(style.Width(300))
 		})
 	}, 400, 300)
 }
@@ -52,12 +53,12 @@ func names(files []File) []string {
 
 func dropCenter(tt *ui.Tester, t *testing.T, paths ...string) bool {
 	t.Helper()
-	info, ok := tt.Access("upload")
+	info, ok := tt.AccessByRole(ui.RoleButton, "upload")
 	if !ok {
 		t.Fatal("no upload")
 	}
 	b := info.Bounds
-	return tt.DropFiles(b.X+b.W/2, b.Y+b.H/2, paths...)
+	return tt.DropFiles(ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}, paths...)
 }
 
 func TestUploadDraggerDropFiltersByAccept(t *testing.T) {
@@ -116,8 +117,11 @@ func TestUploadBeforeUploadThenMaxCount(t *testing.T) {
 	var got []File
 	var seen []string
 	tt := uploadTester(UploadProps{Dragger: true, Multiple: true, MaxCount: 2,
-		BeforeUpload: func(f File) bool { seen = append(seen, f.Name); return f.Name != "skip.png" },
-		OnFiles:      func(f []File) { got = f }}, nil)
+		BeforeUpload: func(f File) bool {
+			seen = append(seen, f.Name)
+			return f.Name != "skip.png"
+		},
+		OnFiles: func(f []File) { got = f }}, nil)
 	dropCenter(tt, t, paths...)
 	tt.Frame()
 	if want := []string{"a.png", "b.png"}; !slices.Equal(names(got), want) {
@@ -152,7 +156,7 @@ func TestUploadDroppedFolderGivesItsFiles(t *testing.T) {
 
 func TestUploadTriggerTakesNoDrop(t *testing.T) {
 	paths := tempFiles(t, "a.png")
-	tt := uploadTester(UploadProps{OnFiles: func([]File) {}}, func(c *ui.Context) { ui.Text(c, "Choose") })
+	tt := uploadTester(UploadProps{OnFiles: func([]File) {}}, func() { ui.Text("Choose") })
 	if dropCenter(tt, t, paths...) {
 		t.Error("a plain trigger took a drop")
 	}
@@ -190,19 +194,19 @@ func settleUntil(tt *ui.Tester, done func() bool) bool {
 
 func clickCenter(tt *ui.Tester, t *testing.T) {
 	t.Helper()
-	info, ok := tt.Access("upload")
+	info, ok := tt.AccessByRole(ui.RoleButton, "upload")
 	if !ok {
 		t.Fatal("no upload")
 	}
 	b := info.Bounds
-	tt.ClickAt(b.X+b.W/2, b.Y+b.H/2)
+	tt.ClickAt(ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2})
 }
 
 func TestUploadClickPicksFiles(t *testing.T) {
 	fp := &fakePicker{files: []File{{Name: "a.png", Type: "image/png", Data: []byte("x")}, {Name: "b.txt", Type: "text/plain"}}}
 	var got []File
 	tt := uploadTester(UploadProps{Accept: "image/*,.md", Multiple: true, Picker: fp.pick, OnFiles: func(f []File) { got = f }},
-		func(c *ui.Context) { ui.Text(c, "Choose") })
+		func() { ui.Text("Choose") })
 	clickCenter(tt, t)
 	if !settleUntil(tt, func() bool { return got != nil }) {
 		t.Fatal("picked files never arrived")
@@ -288,7 +292,11 @@ func TestUploadOpensOnePickerAtATime(t *testing.T) {
 	time.Sleep(20 * time.Millisecond)
 	tt.Frame()
 	clickCenter(tt, t)
-	settleUntil(tt, func() bool { mu.Lock(); defer mu.Unlock(); return calls == 2 })
+	settleUntil(tt, func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return calls == 2
+	})
 	mu.Lock()
 	defer mu.Unlock()
 	if calls != 2 {

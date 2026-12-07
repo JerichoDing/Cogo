@@ -1,10 +1,11 @@
 package nav
 
 import (
-	"github.com/egoist/mygo/ui"
 	"github.com/JerichoDing/cogo/pkg/internal/l10n"
 	"github.com/JerichoDing/cogo/pkg/lucide"
 	"github.com/JerichoDing/cogo/pkg/theme"
+	sty "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 type BreadcrumbItem struct {
@@ -25,33 +26,32 @@ type BreadcrumbProps struct {
 
 // Breadcrumb shows the path to the current page, in description color with the current page last
 // in text color, each item a button when it has OnClick.
-func Breadcrumb(c *ui.Context, p BreadcrumbProps) ui.Element {
-	tk := theme.TokensOf(c)
-	root := ui.Row(c).Label(l10n.Text(c, "breadcrumb")).Gap(4).AlignItems(ui.Center).Wrap().FontSize(14).LineHeight(1.5)
+func Breadcrumb(p BreadcrumbProps) ui.Element {
+	tk := theme.SurfaceTokens()
+	root := ui.Row().Label(l10n.Text("breadcrumb")).Style(
+		sty.Gap(4), sty.Align(sty.Center), sty.Wrap(true), sty.FontSize(14), sty.LineHeight(1.5),
+	)
 	root.Children(func() {
 		for i, it := range p.Items {
 			last := i == len(p.Items)-1
-			item := ui.Row(c.Key(i)).Gap(4).AlignItems(ui.Center)
+			item := ui.Row().Style(sty.Gap(4), sty.Align(sty.Center))
 			item.Children(func() {
 				switch {
 				case last:
-					ui.Text(c, it.Title).TextColor(tk.Text).FontWeight(500)
+					ui.Text(it.Title).Style(sty.TextColor(tk.Text), sty.FontWeight(500))
 				case it.OnClick != nil:
-					b := ui.ButtonBase(c).Radius(4).Cursor(ui.CursorPointer).Transition(pageTransition)
-					if b.Hovered() {
-						b.TextColor(tk.Text)
-					} else {
-						b.TextColor(tk.TextDescription)
-					}
-					b.Children(func() { ui.Text(c, it.Title) })
-					if b.Clicked() {
+					b := ui.ButtonBase().Style(sty.Radius(4), sty.Cursor(sty.CursorPointer), pageTransition)
+
+					b.Style(sty.TextColor(tk.TextDescription), sty.Hover(sty.TextColor(tk.Text)))
+					b.Children(func() { ui.Text(it.Title) })
+					b.OnClick(func() {
 						it.OnClick()
-					}
+					})
 				default:
-					ui.Text(c, it.Title).TextColor(tk.TextDescription)
+					ui.Text(it.Title).Style(sty.TextColor(tk.TextDescription))
 				}
 				if !last {
-					breadcrumbSeparator(c, tk, p)
+					breadcrumbSeparator(tk, p)
 				}
 			})
 		}
@@ -59,14 +59,15 @@ func Breadcrumb(c *ui.Context, p BreadcrumbProps) ui.Element {
 	return root
 }
 
-func breadcrumbSeparator(c *ui.Context, tk *theme.Tokens, p BreadcrumbProps) {
+func breadcrumbSeparator(tk *theme.Tokens, p BreadcrumbProps) {
 	if p.Separator != "" {
-		ui.Text(c, p.Separator).TextColor(tk.TextQuaternary)
+		ui.Text(p.Separator).Style(sty.TextColor(tk.TextQuaternary))
 		return
 	}
 	icon := p.SeparatorIcon
 	if icon == nil {
 		icon = lucide.ChevronRight()
 	}
-	ui.Icon(c, icon).FontSize(14).TextColor(tk.TextQuaternary)
+
+	ui.Icon(icon).Style(sty.FontSize(14), sty.TextColor(tk.TextQuaternary))
 }

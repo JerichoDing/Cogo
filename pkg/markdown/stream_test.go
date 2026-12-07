@@ -5,9 +5,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/JerichoDing/cogo/pkg/theme"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	mmd "github.com/egoist/mygo/ui/markdown"
-	"github.com/JerichoDing/cogo/pkg/theme"
 )
 
 func TestRevealFromPresetAndGranularity(t *testing.T) {
@@ -29,27 +30,34 @@ func TestRevealFromPresetAndGranularity(t *testing.T) {
 const answer = "Here is a reply that streams in, word by word, until its very last word: done."
 
 type streamApp struct {
-	src      string
+	src      *ui.Signal[string]
+	done     *ui.Signal[bool]
 	p        MarkdownProps
 	revealed bool
 }
 
 func streamTester(a *streamApp) *ui.Tester {
-	return ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Padding(20).Children(func() {
-			a.revealed = Revealed(Markdown(c, a.src, a.p))
+	if a.src == nil {
+		a.src = ui.NewSignal("")
+	}
+	a.done = ui.NewSignal(false)
+	a.p.Done = a.done.Get
+	return ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Padding(20)).Children(func() {
+			md := Markdown(a.src, a.p)
+			ui.Effect(func() { a.revealed = md.Revealed().Get() })
 		})
 	}, 600, 400)
 }
 
 func TestAnimatedRevealsOverTime(t *testing.T) {
-	a := &streamApp{src: answer, p: MarkdownProps{Animated: true}}
+	a := &streamApp{src: ui.NewSignal(answer), p: MarkdownProps{Animated: true}}
 	tt := streamTester(a)
 	if a.revealed {
 		t.Fatal("an animated reply is revealed on its first frame")
 	}
-	a.p.Animated = false
+	a.done.Set(true)
 	for range 60 {
 		tt.Advance(50 * time.Millisecond)
 		tt.Frame()
@@ -60,7 +68,7 @@ func TestAnimatedRevealsOverTime(t *testing.T) {
 }
 
 func TestNotAnimatedShowsAtOnce(t *testing.T) {
-	a := &streamApp{src: answer}
+	a := &streamApp{src: ui.NewSignal(answer)}
 	tt := streamTester(a)
 	if !tt.HasText("done.") || !a.revealed {
 		t.Errorf("texts %q, revealed %v", tt.Texts(), a.revealed)
@@ -72,11 +80,11 @@ func TestStreamingGrowsInPlace(t *testing.T) {
 	tt := streamTester(a)
 	words := strings.Fields(answer)
 	for i := range words {
-		a.src = strings.Join(words[:i+1], " ")
+		a.src.Set(strings.Join(words[:i+1], " "))
 		tt.Advance(30 * time.Millisecond)
 		tt.Frame()
 	}
-	a.p.Animated = false
+	a.done.Set(true)
 	for range 60 {
 		tt.Advance(50 * time.Millisecond)
 		tt.Frame()

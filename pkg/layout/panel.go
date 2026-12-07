@@ -3,11 +3,13 @@ package layout
 import (
 	"time"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/JerichoDing/cogo/pkg/internal/gesture"
 	"github.com/JerichoDing/cogo/pkg/internal/l10n"
 	"github.com/JerichoDing/cogo/pkg/lucide"
 	"github.com/JerichoDing/cogo/pkg/motion"
 	"github.com/JerichoDing/cogo/pkg/theme"
+	sty "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 // Placement is the edge of its container a DraggablePanel sits at; it resizes from the edge
@@ -43,80 +45,82 @@ type panelDrag struct {
 
 var (
 	panelResize = ui.Animation{Duration: 250 * time.Millisecond, Ease: motion.EaseOut}
-	seamFade    = ui.Animation{Duration: 160 * time.Millisecond, Ease: motion.EaseOut}
 )
 
-// DraggablePanel shows content in a panel at an edge of its container, *size DIPs wide (or tall at
-// Top and Bottom) while *expanded is true. Dragging the seam on its inner edge resizes it; the
+// DraggablePanel shows content in a panel at an edge of its container, size.Get() DIPs wide (or tall at
+// Top and Bottom) while expanded.Get() is true. Dragging the seam on its inner edge resizes it; the
 // button on the seam collapses and expands it, and the content keeps its size and slides out with
 // the inner edge.
-func DraggablePanel(c *ui.Context, size *float32, expanded *bool, p DraggablePanelProps, content func()) ui.Element {
-	tk := theme.TokensOf(c)
+func DraggablePanel(size *ui.Signal[float32], expanded *ui.Signal[bool], p DraggablePanelProps, content func()) ui.Element {
+	tk := theme.SurfaceTokens()
 	horizontal := p.Placement == Right || p.Placement == Left
 
-	root := ui.Box(c).Shrink(0).AlignSelf(ui.Stretch).ZIndex(1)
-	drag := ui.Local(root, "drag", func() panelDrag { return panelDrag{} })
+	root := ui.Box().Style(sty.NoShrink(true), sty.AlignSelf(sty.Stretch), sty.ZIndex(1))
 
-	var dx, dy float32
-	var held bool
+	drag := panelDrag{}
+	dragging := ui.NewSignal(false)
+	target := func() float32 {
+		if expanded.Get() {
+			return size.Get()
+		}
+		return 0
+	}
+	animated := ui.AnimateTo(target, panelResize)
+	current := func() float32 {
+		if dragging.Get() {
+			return target()
+		}
+		return animated.Get()
+	}
+	if horizontal {
+		root.Style(sty.Width(current))
+	} else {
+		root.Style(sty.Height(current))
+	}
+	hovered := ui.NewSignal(false)
+	root.OnHover(hovered.Set)
 	root.Children(func() {
-		ui.Box(c).Fill().Clip().Children(func() {
-			body := ui.Column(c).Absolute()
+		ui.Box().Style(sty.Width(sty.Fill), sty.Height(sty.Fill), sty.Overflow(sty.Clip)).Children(func() {
+			body := ui.Column().Style(sty.Position(sty.Absolute))
 			switch p.Placement {
 			case Left:
-				body.Right(0).Top(0).Bottom(0).Width(*size)
+				body.Style(sty.Right(0), sty.Top(0), sty.Bottom(0), sty.Width(size.Get))
 			case Top:
-				body.Bottom(0).Left(0).Right(0).Height(*size)
+				body.Style(sty.Bottom(0), sty.Left(0), sty.Right(0), sty.Height(size.Get))
 			case Bottom:
-				body.Top(0).Left(0).Right(0).Height(*size)
+				body.Style(sty.Top(0), sty.Left(0), sty.Right(0), sty.Height(size.Get))
 			default:
-				body.Left(0).Top(0).Bottom(0).Width(*size)
+				body.Style(sty.Left(0), sty.Top(0), sty.Bottom(0), sty.Width(size.Get))
 			}
 			body.Children(content)
 		})
 
-		handle := edge(ui.ButtonBase(c).Absolute(), p.Placement, -4, 8).Role(ui.RoleSeparator).Label(l10n.Text(c, "panelResize"))
+		handle := edge(ui.ButtonBase().Style(sty.Position(sty.Absolute)), p.Placement, -4, 8).Role(ui.RoleSeparator).Label(l10n.Text("panelResize"))
 		if horizontal {
-			handle.Cursor(ui.CursorResizeColumn)
+			handle.Style(sty.Cursor(sty.CursorResizeColumn))
 		} else {
-			handle.Cursor(ui.CursorResizeRow)
+			handle.Style(sty.Cursor(sty.CursorResizeRow))
 		}
-		dx, dy, held = handle.Dragged()
+
+		gesture.OnDrag(handle, func(dx, dy float32, held bool) {
+			sz, on := size.Peek(), expanded.Peek()
+			resize(dx, dy, held, &sz, &on, &drag, p)
+			dragging.Set(held)
+			size.Set(sz)
+			expanded.Set(on)
+		})
+		over := ui.NewSignal(false)
+		handle.OnHover(over.Set)
 		seam := tk.BorderSecondary
 		if p.NoBorder {
-			seam = tk.BorderSecondary.Alpha(0)
+			seam = sty.Transparent
 		}
-		switch {
-		case held:
-			seam = tk.Primary
-		case handle.Hovered():
-			seam = tk.Fill
-		}
-		edge(ui.Box(c).Absolute().IgnoreInput(true), p.Placement, 0, 1).
-			Background(root.AnimateColor("seam", seam, seamFade))
-
+		edge(ui.Box().Style(sty.Position(sty.Absolute)).PassThrough(true), p.Placement, 0, 1).Style(sty.Background(seam), sty.When(over, sty.Background(tk.Fill)), sty.When(dragging, sty.Background(tk.Primary)))
 		if !p.NoToggle {
-			panelToggle(c, tk, root, expanded, p.Placement)
+			panelToggle(tk, hovered, expanded, p.Placement)
 		}
 	})
 
-	resize(dx, dy, held, size, expanded, drag, p)
-
-	target := float32(0)
-	if *expanded {
-		target = *size
-	}
-	var current float32
-	if drag.pressing {
-		current = root.Jump("size", target)
-	} else {
-		current = root.AnimateTo("size", target, panelResize)
-	}
-	if horizontal {
-		root.Width(current)
-	} else {
-		root.Height(current)
-	}
 	return root
 }
 
@@ -151,49 +155,53 @@ func resize(dx, dy float32, held bool, size *float32, expanded *bool, d *panelDr
 func edge(e ui.Element, placement Placement, offset, thickness float32) ui.Element {
 	switch placement {
 	case Left:
-		return e.Top(0).Bottom(0).Right(offset).Width(thickness)
+		return e.Style(sty.Top(0), sty.Bottom(0), sty.Right(offset), sty.Width(thickness))
 	case Top:
-		return e.Left(0).Right(0).Bottom(offset).Height(thickness)
+		return e.Style(sty.Left(0), sty.Right(0), sty.Bottom(offset), sty.Height(thickness))
 	case Bottom:
-		return e.Left(0).Right(0).Top(offset).Height(thickness)
+		return e.Style(sty.Left(0), sty.Right(0), sty.Top(offset), sty.Height(thickness))
 	}
-	return e.Top(0).Bottom(0).Left(offset).Width(thickness)
+	return e.Style(sty.Top(0), sty.Bottom(0), sty.Left(offset), sty.Width(thickness))
 }
 
-func panelToggle(c *ui.Context, tk *theme.Tokens, root ui.Element, expanded *bool, placement Placement) {
-	label, icon := l10n.Text(c, "panelCollapse"), collapseIcon(placement, *expanded)
-	if !*expanded {
-		label = l10n.Text(c, "panelExpand")
+func panelToggle(tk *theme.Tokens, hovered *ui.Signal[bool], expanded *ui.Signal[bool], placement Placement) {
+	collapseLabel, expandLabel := l10n.Text("panelCollapse"), l10n.Text("panelExpand")
+	label := func() string {
+		if expanded.Get() {
+			return collapseLabel
+		}
+		return expandLabel
 	}
-	offset := float32(-8)
-	if !*expanded {
-		offset = -16
+	offset := func() float32 {
+		if expanded.Get() {
+			return -8
+		}
+		return -16
 	}
-	b := ui.ButtonBase(c).Label(label).Absolute().Radius(8).Cursor(ui.CursorPointer).
-		Background(tk.BgContainer).Border(1, tk.BorderSecondary)
+	b := ui.ButtonBase().Label(label).Style(
+		sty.Position(sty.Absolute), sty.Radius(8), sty.Cursor(sty.CursorPointer),
+		sty.Background(tk.BgContainer), sty.BorderWidth(1), sty.BorderColor(tk.BorderSecondary),
+	)
 	switch placement {
 	case Left:
-		b.Right(offset).TopPercent(50).TranslatePercent(0, -50).Size(16, 40)
+		b.Style(sty.Right(offset), sty.Top(sty.Percent(50)), sty.TranslatePercent(0, -50), sty.Width(16), sty.Height(40))
 	case Top:
-		b.Bottom(offset).LeftPercent(50).TranslatePercent(-50, 0).Size(40, 16)
+		b.Style(sty.Bottom(offset), sty.Left(sty.Percent(50)), sty.TranslatePercent(-50, 0), sty.Width(40), sty.Height(16))
 	case Bottom:
-		b.Top(offset).LeftPercent(50).TranslatePercent(-50, 0).Size(40, 16)
+		b.Style(sty.Top(offset), sty.Left(sty.Percent(50)), sty.TranslatePercent(-50, 0), sty.Width(40), sty.Height(16))
 	default:
-		b.Left(offset).TopPercent(50).TranslatePercent(0, -50).Size(16, 40)
+		b.Style(sty.Left(offset), sty.Top(sty.Percent(50)), sty.TranslatePercent(0, -50), sty.Width(16), sty.Height(40))
 	}
-	shown := float32(0)
-	if !*expanded || root.Hovered() || b.Hovered() || b.FocusVisible() {
-		shown = 1
-	}
-	b.Opacity(b.AnimateTo("shown", shown, seamFade))
-	glyph := tk.TextTertiary
-	if b.Hovered() {
-		glyph = tk.TextSecondary
-	}
-	b.Children(func() { ui.Icon(c, icon).FontSize(12).TextColor(glyph) })
-	if b.Clicked() {
-		*expanded = !*expanded
-	}
+	b.Style(
+		sty.Opacity(0),
+		sty.When(func() bool { return !expanded.Get() || hovered.Get() }, sty.Opacity(1)),
+		sty.Hover(sty.Opacity(1)), sty.FocusVisible(sty.Opacity(1)), sty.TextColor(tk.TextTertiary),
+		sty.Hover(sty.TextColor(tk.TextSecondary)),
+	)
+	b.Children(func() {
+		ui.Dynamic(func() { ui.Icon(collapseIcon(placement, expanded.Get())).Style(sty.FontSize(12)) })
+	})
+	b.OnClick(func() { expanded.Set(!expanded.Peek()) })
 }
 
 func collapseIcon(placement Placement, expanded bool) *ui.SVG {

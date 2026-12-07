@@ -3,9 +3,10 @@ package layout
 import (
 	"time"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/JerichoDing/cogo/pkg/motion"
 	"github.com/JerichoDing/cogo/pkg/theme"
+	sty "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 type BlockVariant int
@@ -20,47 +21,49 @@ type BlockProps struct {
 	// Variant picks the surface: Filled tints it, Outlined puts it on the container color inside a
 	// border, Borderless has none.
 	Variant BlockVariant
-	// Clickable makes the block a button that deepens its surface under the pointer; ask the
-	// returned element whether it was Clicked.
+	// Clickable makes the block a button with a hover treatment. Register its
+	// click handler on the returned element with OnClick.
 	Clickable bool
 	// Shadow lifts the block with a soft layered shadow in the border colors.
 	Shadow bool
 }
 
-var blockTransition = ui.ElementTransition{Duration: 150 * time.Millisecond, Ease: motion.EaseOut, Colors: true}
+var blockTransition = ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 150 * time.Millisecond, Ease: motion.EaseOut}, Colors: true})
 
 // Block is a rounded column on a Cogo surface; give it its size and children.
-func Block(c *ui.Context, p BlockProps) ui.Element {
-	tk := theme.TokensOf(c)
+func Block(p BlockProps) ui.Element {
+	tk := theme.SurfaceTokens()
 	var b ui.Element
 	if p.Clickable {
-		b = ui.ButtonBase(c).Column().AlignItems(ui.Stretch).Justify(ui.Start).Cursor(ui.CursorPointer)
+		b = ui.ButtonBase().Style(
+			sty.Direction(sty.Vertical), sty.Align(sty.Stretch), sty.Justify(sty.Start),
+			sty.Cursor(sty.CursorPointer),
+		)
 	} else {
-		b = ui.Box(c)
+		b = ui.Box()
 	}
-	b.Radius(tk.BorderRadius).Transition(blockTransition)
-	hover := p.Clickable && b.Hovered()
+	b.Style(sty.Radius(tk.BorderRadius), blockTransition)
+	var hover sty.Attr
 	switch p.Variant {
 	case BlockOutlined:
-		border := tk.BorderSecondary
-		if hover {
-			border = tk.Border
-		}
-		b.Border(1, border).Background(tk.BgContainer)
+		b.Style(sty.BorderWidth(1), sty.BorderColor(tk.BorderSecondary), sty.Background(tk.BgContainer))
+		hover = sty.BorderColor(tk.Border)
 	case BlockBorderless:
-		if hover {
-			b.Background(tk.FillTertiary)
-		}
+		hover = sty.Background(tk.FillTertiary)
 	default:
-		if hover {
-			b.Background(tk.FillSecondary)
-		} else {
-			b.Background(tk.FillTertiary)
-		}
+		b.Style(sty.Background(tk.FillTertiary))
+		hover = sty.Background(tk.FillSecondary)
+	}
+	if p.Clickable {
+		b.Style(sty.Hover(hover))
 	}
 	if p.Shadow {
-		b.Shadow(0, 1, 0, -1, tk.Border).Shadow(0, 1, 2, -0.5, tk.Border).
-			Shadow(0, 2, 2, -1, tk.BorderSecondary).Shadow(0, 3, 6, -4, tk.BorderSecondary)
+		b.Style(sty.Shadow(
+			sty.BoxShadow{Y: 1, Spread: -1, Color: tk.Border},
+			sty.BoxShadow{Y: 1, Blur: 2, Spread: -.5, Color: tk.Border},
+			sty.BoxShadow{Y: 2, Blur: 2, Spread: -1, Color: tk.BorderSecondary},
+			sty.BoxShadow{Y: 3, Blur: 6, Spread: -4, Color: tk.BorderSecondary},
+		))
 	}
 	return b
 }

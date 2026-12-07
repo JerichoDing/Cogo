@@ -1,11 +1,12 @@
 package field
 
 import (
-	"github.com/JerichoDing/cogo/pkg/theme"
 	"time"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/JerichoDing/cogo/pkg/motion"
+	"github.com/JerichoDing/cogo/pkg/theme"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 type InputVariant int
@@ -30,6 +31,8 @@ type InputProps struct {
 	Suffix *ui.SVG
 	// Invalid draws the error border, and the error ring while focused.
 	Invalid bool
+	// InvalidWhen reacts to validation state while the field is mounted.
+	InvalidWhen func() bool
 }
 
 type TextAreaProps struct {
@@ -43,26 +46,30 @@ type TextAreaProps struct {
 	MaxRows int
 	// Invalid draws the error border, and the error ring while focused.
 	Invalid bool
+	// InvalidWhen reacts to validation state while the field is mounted.
+	InvalidWhen func() bool
 }
 
-var fieldTransition = ui.ElementTransition{Duration: 150 * time.Millisecond, Ease: motion.EaseOut, Colors: true, Shadows: true}
+var fieldTransition = ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 150 * time.Millisecond, Ease: motion.EaseOut}, Colors: true, Shadow: true})
 
-func Input(c *ui.Context, value *string, p InputProps) ui.Element {
-	tk := theme.TokensOf(c)
-	root := fieldRow(c, tk, p.Size).Gap(8)
-	var input ui.Element
+func Input(value *ui.Signal[string], p InputProps) *ui.TextInputElement {
+	tk := theme.SurfaceTokens()
+	root := fieldRow(tk, p.Size).Style(s.Gap(8), s.AlignSelf(s.Stretch))
+	var input *ui.TextInputElement
 	root.Children(func() {
-		affix(c, tk, p.Prefix)
-		input = ui.TextInputBase(c, value).Grow(1).FocusRing(false).
-			Placeholder(p.Placeholder).PlaceholderColor(tk.TextPlaceholder)
-		affix(c, tk, p.Suffix)
+		affix(tk, p.Prefix)
+		input = ui.TextInputBase(value).Placeholder(p.Placeholder)
+		input.Style(s.Grow(1), s.Width(80), s.MinWidth(0), s.PlaceholderColor(tk.TextPlaceholder)).FocusRing(false)
+		affix(tk, p.Suffix)
 	})
-	styleField(root, tk, p.Variant, p.Invalid, input.Focused())
+	invalid := func() bool { return p.Invalid || p.InvalidWhen != nil && p.InvalidWhen() }
+	input.Invalid(invalid)
+	styleField(root, p.Variant, invalid, nil)
 	return input
 }
 
-func TextArea(c *ui.Context, value *string, p TextAreaProps) ui.Element {
-	tk := theme.TokensOf(c)
+func TextArea(value *ui.Signal[string], p TextAreaProps) *ui.TextAreaElement {
+	tk := theme.SurfaceTokens()
 	minRows, maxRows := p.MinRows, p.MaxRows
 	if minRows <= 0 {
 		minRows = 2
@@ -70,63 +77,52 @@ func TextArea(c *ui.Context, value *string, p TextAreaProps) ui.Element {
 	if maxRows <= 0 {
 		maxRows = 8
 	}
-	root := ui.Column(c).PaddingX(12).PaddingY(8).Radius(tk.BorderRadius).
-		FontSize(14).TextColor(tk.Text).Cursor(ui.CursorText).Transition(fieldTransition)
-	var area ui.Element
+	root := ui.Column().Style(s.AlignSelf(s.Stretch), s.MinWidth(100), s.Padding(8, 12), s.Radius(tk.BorderRadius), s.FontSize(14), s.TextColor(tk.Text), s.Cursor(s.CursorText), fieldTransition)
+	var el *ui.TextAreaElement
 	root.Children(func() {
-		area = ui.TextAreaBase(c, value).Lines(minRows, maxRows).FocusRing(false).
-			Placeholder(p.Placeholder).PlaceholderColor(tk.TextPlaceholder)
+		el = ui.TextAreaBase(value).Lines(minRows, maxRows).Placeholder(p.Placeholder)
+		el.Style(s.PlaceholderColor(tk.TextPlaceholder)).FocusRing(false)
 	})
-	styleField(root, tk, p.Variant, p.Invalid, area.Focused())
-	return area
+	invalid := func() bool { return p.Invalid || p.InvalidWhen != nil && p.InvalidWhen() }
+	el.Invalid(invalid)
+	styleField(root, p.Variant, invalid, nil)
+	return el
 }
 
-func affix(c *ui.Context, tk *theme.Tokens, svg *ui.SVG) {
+func affix(tk *theme.Tokens, svg *ui.SVG) {
 	if svg != nil {
-		ui.Icon(c, svg).TextColor(tk.TextTertiary)
+		ui.Icon(svg).Style(s.TextColor(tk.TextTertiary))
 	}
 }
 
-func styleField(root ui.Element, tk *theme.Tokens, v InputVariant, invalid, focused bool) {
-	hovered := root.Hovered() && !focused && !root.IsDisabled()
-	switch v {
-	case InputFilled:
-		bg := tk.FillTertiary
-		if hovered {
-			bg = tk.FillSecondary
+func styleField(root ui.Element, v InputVariant, invalid, focused func() bool) {
+	palette := ui.NewMemo(theme.TokensOf)
+	root.Style(s.Dynamic(func() s.Attr {
+		tk := palette.Get()
+		bg, border, hoverBg, hoverBorder := tk.BgContainer, tk.BorderSecondary, tk.BgContainer, tk.Border
+		switch v {
+		case InputFilled:
+			bg, hoverBg, border, hoverBorder = tk.FillTertiary, tk.FillSecondary, s.Transparent, s.Transparent
+		case InputBorderless:
+			bg, hoverBg, border, hoverBorder = s.Transparent, s.Transparent, s.Transparent, s.Transparent
 		}
-		root.Background(bg)
-	case InputBorderless:
-		root.Background(ui.Transparent)
-	default:
-		root.Background(tk.BgContainer)
-	}
-
-	border := ui.Transparent
-	if v == InputOutlined {
-		border = tk.BorderSecondary
-		if hovered {
-			border = tk.Border
+		focusBorder, ring := border, s.Transparent
+		if v == InputOutlined {
+			focusBorder, ring = tk.Info, tk.Info.Alpha(0.2)
 		}
-		if focused && !invalid {
-			border = tk.Primary
+		if invalid != nil && invalid() {
+			border, hoverBorder, focusBorder, ring = tk.Error, tk.Error, tk.Error, tk.ErrorBg
 		}
-	}
-	if invalid && !hovered {
-		border = tk.Error
-	}
-	root.Border(1, border)
-
-	switch {
-	case focused && invalid:
-		root.Shadow(0, 0, 0, 2, tk.ErrorBg)
-	case focused && v == InputOutlined:
-		root.Shadow(0, 0, 0, 2, tk.PrimaryBg)
-	}
+		focus := s.Of(s.BorderColor(focusBorder), s.Shadow(s.BoxShadow{Spread: 2, Color: ring}))
+		if focused != nil && focused() {
+			return s.Of(s.Background(bg), s.BorderWidth(1), focus)
+		}
+		return s.Of(s.Background(bg), s.BorderWidth(1), s.BorderColor(border), s.Hover(s.Background(hoverBg), s.BorderColor(hoverBorder)), s.FocusWithin(focus))
+	}))
 }
 
-func fieldRow(c *ui.Context, tk *theme.Tokens, size theme.Size) ui.Element {
-	return styleFieldRow(ui.Row(c), tk, size)
+func fieldRow(tk *theme.Tokens, size theme.Size) ui.Element {
+	return styleFieldRow(ui.Row(), tk, size)
 }
 
 func styleFieldRow(e ui.Element, tk *theme.Tokens, size theme.Size) ui.Element {
@@ -137,6 +133,5 @@ func styleFieldRow(e ui.Element, tk *theme.Tokens, size theme.Size) ui.Element {
 	case theme.Large:
 		minHeight, fontSize, radius = 40, 16, tk.BorderRadiusLG
 	}
-	return e.MinHeight(minHeight).PaddingX(padding).Radius(radius).AlignItems(ui.Center).
-		FontSize(fontSize).TextColor(tk.Text).Cursor(ui.CursorText).Transition(fieldTransition)
+	return e.Style(s.MinHeight(minHeight), s.PaddingX(padding), s.Radius(radius), s.Align(s.Center), s.FontSize(fontSize), s.TextColor(tk.Text), s.Cursor(s.CursorText), fieldTransition)
 }

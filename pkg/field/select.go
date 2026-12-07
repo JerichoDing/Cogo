@@ -3,10 +3,11 @@ package field
 import (
 	"time"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/JerichoDing/cogo/pkg/lucide"
 	"github.com/JerichoDing/cogo/pkg/motion"
 	"github.com/JerichoDing/cogo/pkg/theme"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 type SelectOption struct {
@@ -34,15 +35,15 @@ type SelectProps struct {
 }
 
 var (
-	optionTransition = ui.ElementTransition{Duration: 150 * time.Millisecond, Ease: motion.EaseOut, Colors: true}
+	optionTransition = ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 150 * time.Millisecond, Ease: motion.EaseOut}, Colors: true})
 	arrowTurn        = ui.Animation{Duration: 150 * time.Millisecond, Ease: motion.EaseOut}
 )
 
-// Select chooses one of p.Options into *selected from a popup below its trigger. The arrows open
+// Select chooses one of p.Options into selected from a popup below its trigger. The arrows open
 // it and move among the options, Enter or Space chooses one and Escape closes it. It returns the
 // trigger.
-func Select(c *ui.Context, selected *string, p SelectProps) ui.Element {
-	tk := theme.TokensOf(c)
+func Select(selected *ui.Signal[string], p SelectProps) ui.Element {
+	tk := theme.SurfaceTokens()
 	minHeight, fontSize, radius, padX, padY := float32(32), float32(14), tk.BorderRadius, float32(11), float32(4)
 	switch p.Size {
 	case theme.Small:
@@ -50,74 +51,73 @@ func Select(c *ui.Context, selected *string, p SelectProps) ui.Element {
 	case theme.Large:
 		minHeight, fontSize, radius, padX, padY = 40, 16, tk.BorderRadiusLG, 12, 6
 	}
-	sel := ui.SelectBase(c, selected)
-	tr := sel.Trigger.MinHeight(minHeight).Padding(padY, padX).Gap(8).Radius(radius).FontSize(fontSize).
-		AlignItems(ui.Center).TextColor(tk.Text).Cursor(ui.CursorPointer).Unselectable().Transition(fieldTransition)
+	sel := ui.SelectBase(selected)
+	tr := sel.Trigger.Style(s.MinHeight(minHeight), s.Padding(padY, padX), s.Gap(8), s.Radius(radius), s.FontSize(fontSize), s.Align(s.Center), s.TextColor(tk.Text), s.Cursor(s.CursorPointer)).Unselectable().Style(fieldTransition)
 	if p.Disabled {
-		tr.Disabled(true).Cursor(ui.CursorNotAllowed).TextColor(tk.TextDisabled)
+		tr.Disabled(true).Style(s.Cursor(s.CursorNotAllowed), s.TextColor(tk.TextDisabled))
 	}
-	styleField(tr, tk, p.Variant, false, sel.Open())
+	styleField(tr, p.Variant, nil, sel.Open)
 
-	var current *SelectOption
-	for i := range p.Options {
-		if p.Options[i].Value == *selected {
-			current = &p.Options[i]
-		}
-	}
 	tr.Children(func() {
-		ui.Row(c).Grow(1).MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
-			switch {
-			case current != nil:
-				if current.Icon != nil {
-					ui.Icon(c, current.Icon).TextColor(tk.TextSecondary)
+		ui.Dynamic(func() {
+			var current *SelectOption
+			for i := range p.Options {
+				if p.Options[i].Value == selected.Get() {
+					current = &p.Options[i]
 				}
-				ui.Text(c, current.Label).SingleLine()
-			default:
-				ui.Text(c, p.Placeholder).TextColor(tk.TextPlaceholder).SingleLine()
 			}
-		})
-		turn := float32(0)
-		if sel.Open() {
-			turn = 180
-		}
-		arrow := ui.Icon(c, lucide.ChevronDown()).FontSize(16).TextColor(tk.TextSecondary).Shrink(0)
-		arrow.Rotate(arrow.AnimateTo("turn", turn, arrowTurn))
-	})
-
-	width := tr.Bounds().W
-	sel.Popup(func(panel ui.Element) {
-		panel.Margin(4, 0, 0, 0).Padding(4).Radius(tk.BorderRadius).MinWidth(width).MaxHeight(256).
-			Background(tk.BgElevated).Transition(motion.Popup()).AttachedOrigin()
-		tk.Elevate(panel, theme.BoxShadowSecondary)
-		panel.Children(func() {
-			ui.Scroll(c).Shrink(1).Children(func() {
-				for _, o := range p.Options {
-					selectOption(c.Key(o.Value), tk, sel, o, o.Value == *selected)
+			ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(8), s.Align(s.Center)).Children(func() {
+				switch {
+				case current != nil:
+					if current.Icon != nil {
+						ui.Icon(current.Icon).Style(s.TextColor(tk.TextSecondary))
+					}
+					ui.Text(current.Label).Style(s.SingleLine(true))
+				default:
+					ui.Text(p.Placeholder).Style(s.TextColor(tk.TextPlaceholder), s.SingleLine(true))
 				}
 			})
+		})
+		ui.Icon(lucide.ChevronDown()).Style(s.FontSize(16), s.TextColor(tk.TextSecondary), s.NoShrink(true), s.Dynamic(func() s.Attr {
+			if sel.Open() {
+				return s.Rotate(180)
+			}
+			return s.Rotate(0)
+		}), ui.Animate(&ui.Transition{Animation: arrowTurn, Pose: true}))
+	})
+
+	sel.Popup(func(panel ui.Element) {
+		width := tr.Bounds().W
+		panel.Style(s.Margin(4, 0, 0, 0), s.Padding(4), s.Radius(tk.BorderRadius), s.MinWidth(width), s.MaxHeight(256), s.Background(tk.BgElevated), motion.Popup())
+		tk.Elevate(panel, theme.BoxShadowSecondary)
+		panel.Style(s.Overflow(s.Scroll)).Children(func() {
+			for _, o := range p.Options {
+				selectOption(tk, sel, o, selected)
+			}
 		})
 	})
 	return tr
 }
 
-func selectOption(c *ui.Context, tk *theme.Tokens, sel ui.SelectParts[string], o SelectOption, chosen bool) {
-	item := sel.Item(o.Value).Disabled(o.Disabled).Padding(6, 12).MinHeight(32).Gap(8).AlignItems(ui.Center).
-		Radius(tk.BorderRadiusSM).AlignSelf(ui.Stretch).FontSize(14).TextColor(tk.Text).Transition(optionTransition)
+func selectOption(tk *theme.Tokens, sel *ui.SelectParts[string], o SelectOption, selected *ui.Signal[string]) {
+	item := sel.Item(o.Value).Label(o.Label).Disabled(o.Disabled).Style(s.Padding(6, 12), s.MinHeight(32), s.Gap(8), s.Align(s.Center), s.Radius(tk.BorderRadiusSM), s.AlignSelf(s.Stretch), s.FontSize(14), s.TextColor(tk.Text), optionTransition)
+	if o.Value == selected.Peek() {
+		item.ScrollIntoView(ui.ScrollIntoViewOptions{})
+	}
 	switch {
 	case o.Disabled:
-		item.TextColor(tk.TextDisabled).Cursor(ui.CursorNotAllowed)
-	case item.Highlighted():
-		item.Background(tk.FillTertiary).Cursor(ui.CursorPointer)
+		item.Style(s.TextColor(tk.TextDisabled), s.Cursor(s.CursorNotAllowed))
+
 	default:
-		item.Cursor(ui.CursorPointer)
+		item.Style(s.Cursor(s.CursorPointer), s.Checked(s.Background(tk.FillTertiary)))
 	}
 	item.Children(func() {
 		if o.Icon != nil {
-			ui.Icon(c, o.Icon).FontSize(14).TextColor(tk.TextSecondary)
+			ui.Icon(o.Icon).Style(s.FontSize(14), s.TextColor(tk.TextSecondary))
 		}
-		ui.Text(c, o.Label).Grow(1).SingleLine()
-		if chosen {
-			ui.Icon(c, lucide.Check()).FontSize(14).TextColor(tk.Primary).Margin(0, 0, 0, 8)
-		}
+		ui.Text(o.Label).Style(s.Grow(1), s.SingleLine(true))
+		ui.Show(func() bool { return o.Value == selected.Get() }, func() {
+			ui.Icon(lucide.Check()).Style(s.FontSize(14), s.TextColor(tk.Primary), s.Margin(0, 0, 0, 8))
+		})
 	})
 }

@@ -10,7 +10,7 @@ import api from './api.json';
 import basic from './basic.go?raw';
 import variants from './variants.go?raw';
 
-`display.List` returns the `Key` of the row clicked in the frame; keep the chosen one and pass it back as `Active`.
+`display.List` calls `OnSelect` with the selected row’s key. Bind `ActiveKey` to the selection signal’s `Get` method to update the highlight.
 
 ## Basic Usage
 

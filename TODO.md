@@ -7,7 +7,7 @@ Component behavior and API work tracked by package.
 - **P3**: rare, or covered well enough another way.
 - **mygo**: blocked on a capability mygo lacks today; listed under [Blocked on mygo](#blocked-on-mygo).
 
-React-only props (`className`, `classNames`, `styles`, `ref`, `as`, controlled/`default*` pairs, portal/positioner plumbing) have no Go counterpart and are left out: state lives behind the pointers the components take.
+Cogo controls bind editable values to Go signals. Components expose native event callbacks and use MyGo styles for layout and appearance.
 
 ## Cross-cutting
 

@@ -1,9 +1,10 @@
 package action
 
 import (
-	"github.com/JerichoDing/cogo/pkg/theme"
 	"time"
 
+	"github.com/JerichoDing/cogo/pkg/theme"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -30,37 +31,37 @@ type buttonMetrics struct {
 	height, paddingX, fontSize float32
 }
 
-var buttonTransition = ui.ElementTransition{
-	Duration: 160 * time.Millisecond,
-	Ease:     ui.CubicBezier(0.32, 0.72, 0, 1),
-	Colors:   true,
-}
+var buttonTransition = ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.CubicBezier(0.32, 0.72, 0, 1)}, Colors: true})
 
-func Button(c *ui.Context, label string, p ButtonProps) ui.Element {
-	return StyleButton(c, ui.ButtonBase(c), label, p)
+func Button(label string, p ButtonProps) ui.Element {
+	return StyleButton(ui.ButtonBase(), label, p)
 }
 
 // StyleButton gives b, a button of any kind, as a menu's trigger (ui.MenuBase), the look of Button
 // with label.
-func StyleButton(c *ui.Context, b ui.Element, label string, p ButtonProps) ui.Element {
-	tk := theme.TokensOf(c)
+func StyleButton(b ui.Element, label string, p ButtonProps) ui.Element {
+	tk := theme.TokensOf()
 	m, radius := buttonSize(tk, p.Size)
 
-	b.Height(m.height).PaddingX(m.paddingX).Gap(6).Radius(radius).
-		FontSize(m.fontSize).FontWeight(500).
-		Cursor(ui.CursorPointer).Transition(buttonTransition)
-
-	bg, border, fg := buttonColors(tk, p.Variant, stateOf(b))
-	b.Background(bg).Border(1, border).TextColor(fg)
+	b.Style(style.Height(m.height), style.PaddingX(m.paddingX), style.Gap(6), style.Radius(radius), style.FontSize(m.fontSize), style.FontWeight(500), style.Cursor(style.CursorPointer), buttonTransition)
+	palette := ui.NewMemo(theme.TokensOf)
+	paint := func(st buttonState) style.Attr {
+		tokens := palette.Get()
+		bg, border, fg := buttonColors(tokens, p.Variant, st)
+		return style.Of(style.Background(bg), style.BorderWidth(1), style.BorderColor(border), style.TextColor(fg))
+	}
+	b.Style(style.Dynamic(func() style.Attr {
+		return style.Of(paint(buttonRest), style.Hover(paint(buttonHover)), style.Pressed(paint(buttonActive)))
+	}))
 	switch p.Variant {
 	case Dashed:
-		b.BorderStyle(ui.BorderDashed)
+		b.Style(style.BorderStyle(style.Dashed))
 	case Link:
-		b.PaddingX(0)
+		b.Style(style.PaddingX(0))
 	}
 
 	if label != "" {
-		b.Children(func() { ui.Text(c, label).SingleLine() })
+		b.Children(func() { ui.Text(label).Style(style.SingleLine(true)) })
 	}
 	return b
 }
@@ -84,18 +85,8 @@ const (
 	buttonActive
 )
 
-func stateOf(e ui.Element) buttonState {
-	switch {
-	case e.Pressed():
-		return buttonActive
-	case e.Hovered():
-		return buttonHover
-	}
-	return buttonRest
-}
-
-func buttonColors(tk *theme.Tokens, v ButtonVariant, s buttonState) (bg, border, fg ui.Color) {
-	pick := func(rest, hover, active ui.Color) ui.Color {
+func buttonColors(tk *theme.Tokens, v ButtonVariant, s buttonState) (bg, border, fg style.Color) {
+	pick := func(rest, hover, active style.Color) style.Color {
 		switch s {
 		case buttonActive:
 			return active
@@ -109,11 +100,11 @@ func buttonColors(tk *theme.Tokens, v ButtonVariant, s buttonState) (bg, border,
 		c := pick(tk.Primary, tk.PrimaryHover, tk.PrimaryActive)
 		return c, c, tk.PrimaryForeground
 	case Filled:
-		return pick(tk.FillTertiary, tk.FillSecondary, tk.Fill), ui.Transparent, tk.Text
+		return pick(tk.FillTertiary, tk.FillSecondary, tk.Fill), style.Transparent, tk.Text
 	case Text:
-		return pick(ui.Transparent, tk.FillSecondary, tk.FillSecondary), ui.Transparent, tk.Text
+		return pick(style.Transparent, tk.FillSecondary, tk.FillSecondary), style.Transparent, tk.Text
 	case Link:
-		return ui.Transparent, ui.Transparent, pick(tk.Primary, tk.PrimaryHover, tk.PrimaryHover)
+		return style.Transparent, style.Transparent, pick(tk.Primary, tk.PrimaryHover, tk.PrimaryHover)
 	default:
 		bg = pick(tk.BgContainer, layer(tk.BgContainer, tk.FillTertiary), layer(tk.BgContainer, tk.FillSecondary))
 		border = tk.Border
@@ -124,6 +115,6 @@ func buttonColors(tk *theme.Tokens, v ButtonVariant, s buttonState) (bg, border,
 	}
 }
 
-func layer(base, top ui.Color) ui.Color {
-	return base.Mix(ui.RGB(top.R, top.G, top.B), float32(top.A)/255)
+func layer(base, top style.Color) style.Color {
+	return base.Mix(style.RGB(top.R, top.G, top.B), float32(top.A)/255)
 }

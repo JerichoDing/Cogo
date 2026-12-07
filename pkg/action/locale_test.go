@@ -3,12 +3,12 @@ package action
 import (
 	"testing"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/JerichoDing/cogo/pkg/internal/testkit"
+	"github.com/egoist/mygo/ui"
 )
 
 func TestCopyButtonSpeaksChinese(t *testing.T) {
-	tt := ui.NewTester(testkit.Centered(func(c *ui.Context) { CopyButton(c, "x", CopyButtonProps{}) }), 300, 100)
+	tt := ui.NewTester(testkit.Centered(func() { CopyButton("x", CopyButtonProps{}) }), 300, 100)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleButton, "复制"); !ok {

@@ -1,15 +1,15 @@
 package tabs
 
 import (
-	"github.com/egoist/mygo/ui"
 	"github.com/JerichoDing/cogo/pkg/lucide"
 	"github.com/JerichoDing/cogo/pkg/nav"
 	"github.com/JerichoDing/cogo/pkg/theme"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 var (
-	basicTab int
-	items    = []nav.TabItem{
+	items = []nav.TabItem{
 		{Label: "Chat", Icon: lucide.MessageSquare()},
 		{Label: "Files", Icon: lucide.Folder()},
 		{Label: "Settings", Icon: lucide.Settings()},
@@ -23,11 +23,12 @@ var (
 	}
 )
 
-func Basic(c *ui.Context) {
-	tk := theme.TokensOf(c)
-	ui.Column(c).Width(420).Children(func() {
-		nav.Tabs(c, &basicTab, nav.TabsProps{Items: items}, func(i int) {
-			ui.Text(c, panels[i]).TextColor(tk.TextSecondary)
+func Basic() {
+	tk := theme.SurfaceTokens()
+	ui.Column().Style(s.Width(420)).Children(func() {
+		nav.Tabs(ui.NewSignal(0), nav.TabsProps{Items: items}, func(i int) {
+
+			ui.Text(panels[i]).Style(s.TextColor(tk.TextSecondary))
 		})
 	})
 }

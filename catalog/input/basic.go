@@ -1,17 +1,18 @@
 package input
 
 import (
-	"github.com/egoist/mygo/ui"
 	"github.com/JerichoDing/cogo/pkg/field"
 	"github.com/JerichoDing/cogo/pkg/lucide"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
-var query, email string
-
-func Basic(c *ui.Context) {
-	ui.Column(c).Gap(12).Width(320).Children(func() {
-		field.Input(c, &query, field.InputProps{Placeholder: "Search", Prefix: lucide.Search()})
-		field.Input(c, &email, field.InputProps{Placeholder: "Email", Invalid: email != "" && !validEmail(email)})
+func Basic() {
+	query := ui.NewSignal("")
+	email := ui.NewSignal("")
+	ui.Column().Style(style.Gap(12), style.Width(320)).Children(func() {
+		field.Input(query, field.InputProps{Placeholder: "Search", Prefix: lucide.Search()})
+		field.Input(email, field.InputProps{Placeholder: "Email", InvalidWhen: func() bool { value := email.Get(); return value != "" && !validEmail(value) }})
 	})
 }
 

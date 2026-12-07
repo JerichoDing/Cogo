@@ -1,16 +1,16 @@
 package radio
 
 import (
-	"github.com/egoist/mygo/ui"
 	"github.com/JerichoDing/cogo/pkg/choice"
+	"github.com/egoist/mygo/ui"
 )
 
-var density = 1
+func Vertical() {
+	density := ui.NewSignal(1)
 
-func Vertical(c *ui.Context) {
-	choice.RadioGroup(c, choice.RadioGroupProps{Vertical: true}, func() {
+	choice.RadioGroup(choice.RadioGroupProps{Vertical: true}, func() {
 		for i, label := range []string{"Compact", "Comfortable", "Spacious"} {
-			choice.Radio(c.Key(i), &density, i, label, choice.RadioProps{Size: 20})
+			choice.Radio(density, i, label, choice.RadioProps{Size: 20})
 		}
 	}).Label("Density")
 }

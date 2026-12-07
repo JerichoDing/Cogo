@@ -3,6 +3,7 @@ package main
 import (
 	"testing"
 
+	"github.com/JerichoDing/cogo/pkg/form"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -11,7 +12,7 @@ func TestUIFollowsTheWindowLanguage(t *testing.T) {
 	tt.SetLocale("zh-Hans")
 	settle(tt)
 	for _, q := range []struct {
-		role ui.Role
+		role ui.AccessRole
 		name string
 	}{
 		{ui.RoleButton, "首页"},
@@ -40,16 +41,16 @@ func TestLanguageSettingSwitchesTheAppLanguage(t *testing.T) {
 	tt := newTester(t)
 	state.navigate(routeSettings)
 	settle(tt)
-	state.settings.Values.Language = "zh-Hans"
+	form.Bind(state.settings, &state.settings.Values.Language).Set("zh-Hans")
 	settle(tt)
 	settle(tt)
 	if len(asked) == 0 || asked[len(asked)-1] != "zh-Hans" {
 		t.Errorf("app asked for %v, want zh-Hans", asked)
 	}
-	state.settings.Values.Language = ""
+	form.Bind(state.settings, &state.settings.Values.Language).Set("")
 	settle(tt)
 	settle(tt)
-	if asked[len(asked)-1] != "" {
+	if len(asked) == 0 || asked[len(asked)-1] != "" {
 		t.Errorf("app asked for %v, want the system language back", asked)
 	}
 }

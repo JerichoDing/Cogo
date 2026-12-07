@@ -8,7 +8,7 @@ import (
 )
 
 type metric struct {
-	role       ui.Role
+	role       ui.AccessRole
 	name       string
 	x, y, w, h float32
 }
@@ -49,8 +49,8 @@ func TestTitleBarMatchesCogoChat(t *testing.T) {
 	checkMetrics(t, desktopTester(t), []metric{
 		{ui.RoleButton, "Toggle sidebar", 80, 7, 24, 24},
 		{ui.RoleButton, "Back", any, 7, 24, 24},
-		{ui.RoleMenuButton, "History", 280 - 8 - 24, 7, 24, 24},
-		{ui.RoleTab, "Home", 280, 6, any, 26},
+		{ui.RoleMenuButton, "History", 240 - 8 - 24, 7, 24, 24},
+		{ui.RoleTab, "Home", 240, 6, any, 26},
 		{ui.RoleButton, "New tab", any, 8, 26, 22},
 	})
 	o := windowOptions()
@@ -75,7 +75,7 @@ func TestSidebarMatchesCogoChat(t *testing.T) {
 	checkMetrics(t, desktopTester(t), []metric{
 		{ui.RoleButton, "Cogo", 6, 38 + 8, any, 32},
 		{ui.RoleButton, "Notifications", any, 38 + 10, 28, 28},
-		{ui.RoleButton, "Search", 4, any, 272, 36},
+		{ui.RoleButton, "Search", 4, any, 232, 30},
 		{ui.RoleButton, "Help", 8, any, 28.8, 28.8},
 	})
 	tt := desktopTester(t)
@@ -89,12 +89,12 @@ func TestSidebarMatchesCogoChat(t *testing.T) {
 func TestContentCardMatchesCogoChat(t *testing.T) {
 	tt := desktopTester(t)
 	checkMetrics(t, tt, []metric{
-		{ui.RoleButton, "Customize", any, 38 + 1 + 11, 24, 24},
+		{ui.RoleButton, "Customize", any, 38 + 12, 24, 24},
 		{ui.RoleTab, "Mine", any, any, any, 30},
 		{ui.RoleButton, "Send", any, any, 32, 32},
 	})
-	if px := tt.Image().RGBAAt(1280-4, 400); px.R < 240 || px.R > 250 {
-		t.Errorf("pixel in the 8 DIP gap right of the card %+v, want the layout background", px)
+	if px := tt.Image().RGBAAt(1280-4, 400); px.R != 255 {
+		t.Errorf("pixel at the right edge %+v, want the document canvas", px)
 	}
 }
 
@@ -135,12 +135,12 @@ func TestSettingsStartsRightUnderTheHeaderRow(t *testing.T) {
 	state.navigate(routeSettings)
 	settle(tt)
 	title, ok := tt.Find("General")
-	if !ok || abs(title.Y+title.H/2-(38+1+23)) > 1.5 {
-		t.Errorf("page title %+v, want it in the header row centered at %v as Cogo's NavHeader", title, 38+1+23)
+	if !ok || title.H < 36 || title.Y < 38+48+24 {
+		t.Errorf("document title at %+v, want a heading below the toolbar", title)
 	}
-	profile, _ := tt.Find("Profile")
-	if top := profile.Y - (38 + 1 + 46); top > 24+16+4 {
-		t.Errorf("first group title %v below the header row, want the form to start after the 24 DIP container padding", top)
+	profile, ok := tt.Find("Profile")
+	if !ok || profile.Y <= title.Y+title.H || abs(profile.X-title.X) > 1 {
+		t.Errorf("group heading %+v, want it below the title on the same left edge %+v", profile, title)
 	}
 }
 

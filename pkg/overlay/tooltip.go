@@ -1,23 +1,12 @@
 package overlay
 
 import (
-	"time"
-
-	"github.com/egoist/mygo/ui"
 	"github.com/JerichoDing/cogo/pkg/display"
 	"github.com/JerichoDing/cogo/pkg/motion"
 	"github.com/JerichoDing/cogo/pkg/theme"
+	sty "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
-
-var tipContentTransition = ui.ElementTransition{Duration: 120 * time.Millisecond, Ease: motion.EaseOut, Enter: &ui.Motion{}}
-
-// One tip shows at a time, so moving to another anchor rebuilds the same tip there: animating its
-// box would lay the text out at every size on the way. It jumps instead, and its content fades in.
-func tipTransition(p Placement) ui.ElementTransition {
-	tr := motion.Toward(motion.Tooltip(), p.side())
-	tr.Colors = true
-	return tr
-}
 
 type TooltipProps struct {
 	// Placement is the side of the anchor the tip shows on.
@@ -26,27 +15,31 @@ type TooltipProps struct {
 	Hotkey string
 }
 
-// Tooltip shows text by anchor once the pointer rests on it, or the keyboard focus comes to it,
-// and describes anchor to assistive technology. It returns the tip, empty while it does not show.
-func Tooltip(c *ui.Context, anchor ui.Element, text string, p TooltipProps) ui.Element {
+// Tooltip adds a description and a keyboard- and pointer-accessible hint.
+func Tooltip(anchor ui.Element, text string, p TooltipProps) {
 	if text == "" {
-		return ui.Element{}
+		return
 	}
-	anchor.Description(text)
-	tk := theme.TokensOf(c)
-	return ui.TooltipBase(c, anchor, func(tip ui.Element) {
-		attach(tip, anchor, p.Placement, 6)
-		tip.Padding(4, 8).Radius(tk.BorderRadiusSM).MaxWidth(320).
-			Background(tk.BgElevated).TextColor(tk.TextLabel).FontSize(tk.FontSizeSM).
-			Transition(tipTransition(p.Placement))
+	look := func(tip ui.Element) {
+		tk := theme.SurfaceTokens()
+		tip.Style(sty.Direction(sty.Horizontal), sty.Align(sty.Center), sty.Gap(6), sty.MaxWidth(320),
+			sty.Padding(4, 8), sty.Radius(tk.BorderRadiusSM), sty.Background(tk.BgElevated),
+			sty.TextColor(tk.TextLabel), sty.FontSize(tk.FontSizeSM), motion.Tooltip(p.Placement.side()))
 		tk.Elevate(tip, theme.BoxShadowTertiary)
-		tip.Children(func() {
-			ui.Row(c.Key(text)).Gap(6).Transition(tipContentTransition).Children(func() {
-				ui.Text(c, text)
-				if p.Hotkey != "" {
-					display.Hotkey(c, p.Hotkey, display.HotkeyProps{Compact: true})
-				}
-			})
-		})
+		ui.Text(text)
+		if p.Hotkey != "" {
+			display.Hotkey(p.Hotkey, display.HotkeyProps{Compact: true})
+		}
+	}
+	ui.TooltipBase(anchor, text, func(tip ui.Element) {
+		if p.Placement == Top {
+			look(tip)
+			return
+		}
+		// MyGo manages hover delay, focus and dismissal. Its built-in placement
+		// is above the anchor, so place the visible tip on the requested side.
+		tip.Hidden(true)
+		ui.Box()
+		ui.AttachTo(anchor, p.Placement.at(6), func(panel ui.Element) { panel.PassThrough(true).Role(ui.RoleTooltip); look(panel) })
 	})
 }

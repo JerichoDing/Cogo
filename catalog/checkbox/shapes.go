@@ -1,17 +1,16 @@
 package checkbox
 
 import (
-	"github.com/egoist/mygo/ui"
 	"github.com/JerichoDing/cogo/pkg/choice"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
-var shapes = []bool{true, true, false, true}
-
-func Shapes(c *ui.Context) {
-	ui.Row(c).Gap(20).Children(func() {
-		choice.Checkbox(c, &shapes[0], "Square", choice.CheckboxProps{})
-		choice.Checkbox(c, &shapes[1], "Circle", choice.CheckboxProps{Shape: choice.CheckboxCircle})
-		choice.Checkbox(c, &shapes[2], "Large", choice.CheckboxProps{Size: 20})
-		choice.Checkbox(c, &shapes[3], "Disabled", choice.CheckboxProps{}).Disabled(true)
+func Shapes() {
+	ui.Row().Style(s.Gap(20)).Children(func() {
+		choice.Checkbox(ui.NewSignal(true), "Square", choice.CheckboxProps{})
+		choice.Checkbox(ui.NewSignal(true), "Circle", choice.CheckboxProps{Shape: choice.CheckboxCircle})
+		choice.Checkbox(ui.NewSignal(false), "Large", choice.CheckboxProps{Size: 20})
+		choice.Checkbox(ui.NewSignal(true), "Disabled", choice.CheckboxProps{}).Disabled(true)
 	})
 }

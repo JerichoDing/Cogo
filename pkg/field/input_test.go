@@ -1,11 +1,12 @@
 package field
 
 import (
-	"github.com/JerichoDing/cogo/pkg/internal/testkit"
-	"github.com/JerichoDing/cogo/pkg/theme"
 	"testing"
 	"time"
 
+	"github.com/JerichoDing/cogo/pkg/internal/testkit"
+	"github.com/JerichoDing/cogo/pkg/theme"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -14,13 +15,13 @@ const inputWidth = 320
 type inputHarness struct {
 	t     *testing.T
 	tt    *ui.Tester
-	value string
+	value *ui.Signal[string]
 }
 
 func newInputHarness(t *testing.T, p InputProps) *inputHarness {
-	h := &inputHarness{t: t}
-	h.tt = ui.NewTester(testkit.Centered(func(c *ui.Context) {
-		Input(c, &h.value, p).Label("Name")
+	h := &inputHarness{t: t, value: ui.NewSignal("")}
+	h.tt = ui.NewTester(testkit.Centered(func() {
+		Input(h.value, p).Label("Name")
 	}), inputWidth, 140)
 	return h
 }
@@ -34,9 +35,9 @@ func (h *inputHarness) field() ui.Rect {
 	return info.Bounds
 }
 
-func (h *inputHarness) px(x, y float32) ui.Color { return testkit.PixelAt(h.tt, inputWidth, x, y) }
+func (h *inputHarness) px(x, y float32) s.Color { return testkit.PixelAt(h.tt, inputWidth, x, y) }
 
-func (h *inputHarness) frame() (top, bottom float32, border ui.Color) {
+func (h *inputHarness) frame() (top, bottom float32, border s.Color) {
 	h.t.Helper()
 	f := h.field()
 	x := f.X + f.W/2
@@ -54,8 +55,8 @@ func (h *inputHarness) frame() (top, bottom float32, border ui.Color) {
 
 func (h *inputHarness) focus() {
 	f := h.field()
-	h.tt.ClickAt(f.X+f.W/2, f.Y+f.H/2)
-	h.tt.Move(0, 0)
+	h.tt.ClickAt(ui.Point{X: f.X + f.W/2, Y: f.Y + f.H/2})
+	h.tt.MoveTo(ui.Point{X: 0, Y: 0})
 	h.tt.Advance(time.Second)
 }
 
@@ -75,7 +76,7 @@ func TestInputTyping(t *testing.T) {
 	h := newInputHarness(t, InputProps{Placeholder: "Your name"})
 	h.focus()
 	h.tt.Type("Ada")
-	if h.value != "Ada" {
+	if h.value.Get() != "Ada" {
 		t.Errorf("value = %q, want Ada", h.value)
 	}
 }
@@ -92,11 +93,11 @@ func TestInputOutlinedBorderFollowsFocus(t *testing.T) {
 	}
 	h.focus()
 	top, _, border := h.frame()
-	if !testkit.Near(border, tk.Primary) {
-		t.Errorf("focused border = %+v, want Primary %+v", border, tk.Primary)
+	if !testkit.Near(border, tk.Info) {
+		t.Errorf("focused border = %+v, want Info %+v", border, tk.Info)
 	}
-	if got, want := h.px(f.X+f.W/2, top-1.5), testkit.Over(tk.BgLayout, tk.PrimaryBg); !testkit.Near(got, want) {
-		t.Errorf("focus ring = %+v, want PrimaryBg %+v", got, want)
+	if got, want := h.px(f.X+f.W/2, top-1.5), testkit.Over(tk.BgLayout, tk.Info.Alpha(0.2)); !testkit.Near(got, want) {
+		t.Errorf("focus ring = %+v, want translucent Info %+v", got, want)
 	}
 }
 
@@ -113,21 +114,21 @@ func TestInputFilledAndInvalid(t *testing.T) {
 }
 
 func TestTextAreaGrowsWithLines(t *testing.T) {
-	value := ""
-	tt := ui.NewTester(testkit.Centered(func(c *ui.Context) {
-		TextArea(c, &value, TextAreaProps{MinRows: 2, MaxRows: 6}).Label("Notes")
+	value := ui.NewSignal("")
+	tt := ui.NewTester(testkit.Centered(func() {
+		TextArea(value, TextAreaProps{MinRows: 2, MaxRows: 6}).Label("Notes")
 	}), inputWidth, 300)
 	info, ok := tt.AccessByRole(ui.RoleTextField, "Notes")
 	if !ok {
 		t.Fatal("no text field named Notes")
 	}
 	before := info.Bounds.H
-	tt.ClickAt(info.Bounds.X+10, info.Bounds.Y+info.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: info.Bounds.X + 10, Y: info.Bounds.Y + info.Bounds.H/2})
 	tt.Type("one\ntwo\nthree\nfour")
 	tt.Advance(time.Second)
 	after, _ := tt.AccessByRole(ui.RoleTextField, "Notes")
-	if value != "one\ntwo\nthree\nfour" {
-		t.Errorf("value = %q", value)
+	if value.Get() != "one\ntwo\nthree\nfour" {
+		t.Errorf("value = %q", value.Get())
 	}
 	if after.Bounds.H <= before {
 		t.Errorf("textarea stayed %v tall after four lines (was %v)", after.Bounds.H, before)

@@ -1,12 +1,11 @@
 package segmented
 
 import (
-	"github.com/egoist/mygo/ui"
 	"github.com/JerichoDing/cogo/pkg/action"
+	"github.com/egoist/mygo/ui"
 )
 
-var period int
-
-func Basic(c *ui.Context) {
-	action.Segmented(c, &period, []string{"Daily", "Weekly", "Monthly", "Yearly"}, action.SegmentedProps{})
+func Basic() {
+	period := ui.NewSignal(0)
+	action.Segmented(period, []string{"Daily", "Weekly", "Monthly", "Yearly"}, action.SegmentedProps{})
 }

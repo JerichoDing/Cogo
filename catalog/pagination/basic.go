@@ -1,18 +1,15 @@
 package pagination
 
 import (
-	"github.com/egoist/mygo/ui"
 	"github.com/JerichoDing/cogo/pkg/nav"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
-var (
-	fewPage  = 1
-	manyPage = 6
-)
+func Basic() {
+	ui.Column().Style(s.Gap(16), s.Align(s.Center)).Children(func() {
 
-func Basic(c *ui.Context) {
-	ui.Column(c).Gap(16).AlignItems(ui.Center).Children(func() {
-		nav.Pagination(c.Key("few"), &fewPage, nav.PaginationProps{Total: 50})
-		nav.Pagination(c.Key("many"), &manyPage, nav.PaginationProps{Total: 500})
+		nav.Pagination(ui.NewSignal(1), nav.PaginationProps{Total: 50})
+		nav.Pagination(ui.NewSignal(6), nav.PaginationProps{Total: 500})
 	})
 }

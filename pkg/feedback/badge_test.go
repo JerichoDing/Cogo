@@ -3,20 +3,24 @@ package feedback
 import (
 	"testing"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/JerichoDing/cogo/pkg/internal/testkit"
 	"github.com/JerichoDing/cogo/pkg/theme"
+	sty "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 func badgeTester(p BadgeProps, child bool) *ui.Tester {
-	return ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Padding(40).Children(func() {
+	return ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(sty.Padding(40)).Children(func() {
 			var content func()
 			if child {
-				content = func() { ui.Box(c).Size(40, 40).Background(theme.TokensOf(c).FillSecondary).Label("inbox") }
+				content = func() {
+
+					ui.Box().Style(sty.Width(40), sty.Height(40), sty.Background(theme.TokensOf().FillSecondary)).Label("inbox")
+				}
 			}
-			Badge(c, p, content)
+			Badge(p, content)
 		})
 	}, 200, 140)
 }

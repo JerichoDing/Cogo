@@ -1,11 +1,12 @@
 package action
 
 import (
-	"github.com/JerichoDing/cogo/pkg/theme"
 	"time"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/JerichoDing/cogo/pkg/motion"
+	"github.com/JerichoDing/cogo/pkg/theme"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 type SegmentedVariant int
@@ -25,12 +26,12 @@ type SegmentedProps struct {
 	Block bool
 }
 
-type segmentedMatch struct{ selected *int }
+type segmentedMatch struct{ selected *ui.Signal[int] }
 
 var segmentPress = ui.Animation{Duration: 120 * time.Millisecond, Ease: motion.EaseOut}
 
-func Segmented(c *ui.Context, selected *int, options []string, p SegmentedProps) ui.Element {
-	tk := theme.TokensOf(c)
+func Segmented(selected *ui.Signal[int], options []string, p SegmentedProps) ui.Element {
+	tk := theme.SurfaceTokens()
 	height, padding, fontSize := float32(32), float32(12), float32(13)
 	switch p.Size {
 	case theme.Small:
@@ -39,43 +40,33 @@ func Segmented(c *ui.Context, selected *int, options []string, p SegmentedProps)
 		height, padding, fontSize = 36, 16, 14
 	}
 
+	match := &segmentedMatch{selected}
 	indicator := tk.BgElevated
-	parts := ui.SegmentedBase(c, selected, len(options))
-	track := parts.Track.Padding(3).Gap(4).Radius(tk.BorderRadiusLG)
+	parts := ui.SegmentedBase(selected)
+	track := parts.Group.Style(s.Padding(3), s.Gap(4), s.Radius(tk.BorderRadiusLG))
 	if p.Variant == SegmentedOutlined {
-		track.Border(1, tk.BorderSecondary)
+		track.Style(s.BorderWidth(1), s.BorderColor(tk.BorderSecondary))
 		indicator = tk.FillSecondary
 	} else {
-		track.Background(tk.BgLayout).Border(1, tk.FillQuaternary)
+		track.Style(s.Background(tk.BgLayout), s.BorderWidth(1), s.BorderColor(tk.FillQuaternary))
 	}
 	if p.Block {
-		track.AlignSelf(ui.Stretch)
+		track.Style(s.AlignSelf(s.Stretch))
 	}
-
-	slide := ui.ElementTransition{Duration: 240 * time.Millisecond, Ease: motion.EaseOut, Match: segmentedMatch{selected}}
 
 	track.Children(func() {
 		for i, option := range options {
-			seg := parts.Segment(i).Height(height).PaddingX(padding).Radius(tk.BorderRadius).
-				FontSize(fontSize).FontWeight(500).Cursor(ui.CursorPointer)
+			seg := parts.Segment().Style(s.Height(height), s.PaddingX(padding), s.Radius(tk.BorderRadius), s.FontSize(fontSize), s.FontWeight(500), s.Cursor(s.CursorPointer))
 			if p.Block {
-				seg.Grow(1).Basis(0)
+				seg.Style(s.Grow(1), s.Width(0))
 			}
-			text := tk.TextSecondary
-			if i == *selected || seg.Hovered() {
-				text = tk.Text
-			}
-			pose := ui.Pose{}
-			if seg.Pressed() {
-				pose.Scale = 0.98
-			}
-			seg.TextColor(text).AnimatePose(pose, segmentPress)
+			chosen := func() bool { return selected.Get() == i }
+			seg.Style(s.TextColor(tk.TextSecondary), s.Hover(s.TextColor(tk.Text)), s.Checked(s.TextColor(tk.Text)), s.Pressed(s.Scale(0.98)), ui.Animate(&ui.Transition{Animation: segmentPress, Pose: true}))
 			seg.Children(func() {
-				if i == *selected {
-					ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).
-						Radius(tk.BorderRadius).Background(indicator).ZIndex(-1).Transition(slide)
-				}
-				ui.Text(c, option).SingleLine()
+				ui.Show(chosen, func() {
+					ui.Box().Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(0), s.Radius(tk.BorderRadius), s.Background(indicator), s.ZIndex(-1), ui.Animate(&ui.Transition{Animation: motion.SwitchThumb, Match: match}))
+				})
+				ui.Text(option).Style(s.SingleLine(true))
 			})
 		}
 	})

@@ -3,6 +3,7 @@ package motion
 import (
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -15,113 +16,63 @@ const (
 	Right
 )
 
-func Popup() ui.ElementTransition {
-	return ui.ElementTransition{
-		Duration:     150 * time.Millisecond,
-		Ease:         EaseOut,
-		ExitDuration: 75 * time.Millisecond,
-		ExitEase:     CSSEaseIn,
-		Enter:        &ui.Motion{Scale: 0.96, Y: -6, Flip: true},
-		Exit:         &ui.Motion{Scale: 0.96, Y: -6, Flip: true},
-	}
+func preset(animation ui.Animation, exit time.Duration, ease ui.Easing, enter, leave s.Attr, flip bool) s.Attr {
+	return s.Of(s.Enter(enter), s.Exit(leave), ui.Animate(&ui.Transition{
+		Animation: animation, ExitDuration: exit, ExitEase: ease, Flip: flip, Opacity: true, Pose: true,
+	}))
 }
 
-func Tooltip() ui.ElementTransition {
-	enter := Bouncy(280 * time.Millisecond)
-	return ui.ElementTransition{
-		Animation:    &enter,
-		ExitDuration: 100 * time.Millisecond,
-		ExitEase:     ExitEase,
-		Enter:        &ui.Motion{Scale: 0.97, Y: -3, Flip: true},
-		Exit:         &ui.Motion{Scale: 0.97, Y: -3, Flip: true},
-	}
-}
-
-func Modal() ui.ElementTransition {
-	return ui.ElementTransition{
-		Duration:     220 * time.Millisecond,
-		Ease:         SoftEase,
-		ExitDuration: 120 * time.Millisecond,
-		ExitEase:     ExitEase,
-		Enter:        &ui.Motion{Scale: 0.97},
-		Exit:         &ui.Motion{Scale: 0.98},
-	}
-}
-
-func Backdrop() ui.ElementTransition {
-	return ui.ElementTransition{
-		Duration: 180 * time.Millisecond,
-		Ease:     SoftEase,
-		Enter:    &ui.Motion{},
-		Exit:     &ui.Motion{},
-	}
-}
-
-func Drawer(from Side) ui.ElementTransition {
-	offscreen := func() *ui.Motion {
-		m := &ui.Motion{Opacity: 1}
-		switch from {
-		case Right:
-			m.XPercent = 100
-		case Left:
-			m.XPercent = -100
+func offset(side []Side, value float32) s.Attr {
+	if len(side) > 0 {
+		switch side[0] {
 		case Top:
-			m.YPercent = -100
-		default:
-			m.YPercent = 100
+			return s.Y(-value)
+		case Left:
+			return s.X(-value)
+		case Right:
+			return s.X(value)
 		}
-		return m
 	}
-	return ui.ElementTransition{
-		Duration:     300 * time.Millisecond,
-		Ease:         SoftEase,
-		ExitDuration: 220 * time.Millisecond,
-		ExitEase:     ExitEase,
-		Enter:        offscreen(),
-		Exit:         offscreen(),
-	}
+	return s.Y(value)
 }
 
-func Toast(from Side) ui.ElementTransition {
-	offset := float32(150)
+func Popup(side ...Side) s.Attr {
+	pose := s.Of(s.Opacity(0), s.Scale(0.96), offset(side, -6))
+	return preset(ui.Animation{Duration: 150 * time.Millisecond, Ease: EaseOut}, 75*time.Millisecond, CSSEaseIn, pose, pose, true)
+}
+func Tooltip(side ...Side) s.Attr {
+	pose := s.Of(s.Opacity(0), s.Scale(0.97), offset(side, -3))
+	return preset(Bouncy(280*time.Millisecond), 100*time.Millisecond, ExitEase, pose, pose, true)
+}
+func Modal() s.Attr {
+	return preset(ui.Animation{Duration: 220 * time.Millisecond, Ease: SoftEase}, 120*time.Millisecond, ExitEase, s.Of(s.Opacity(0), s.Scale(0.97)), s.Of(s.Opacity(0), s.Scale(0.98)), false)
+}
+func Backdrop() s.Attr {
+	return preset(ui.Animation{Duration: 180 * time.Millisecond, Ease: SoftEase}, 0, nil, s.Opacity(0), s.Opacity(0), false)
+}
+func Drawer(from Side) s.Attr {
+	var x, y float32
+	switch from {
+	case Top:
+		y = -100
+	case Left:
+		x = -100
+	case Right:
+		x = 100
+	default:
+		y = 100
+	}
+	pose := s.TranslatePercent(x, y)
+	return preset(ui.Animation{Duration: 300 * time.Millisecond, Ease: SoftEase}, 220*time.Millisecond, ExitEase, pose, pose, false)
+}
+func Toast(from Side) s.Attr {
+	y := float32(150)
 	if from == Top {
-		offset = -150
+		y = -150
 	}
-	return ui.ElementTransition{
-		Duration: 400 * time.Millisecond,
-		Ease:     ToastEase,
-		Enter:    &ui.Motion{YPercent: offset},
-		Exit:     &ui.Motion{YPercent: offset},
-	}
+	pose := s.Of(s.Opacity(0), s.TranslatePercent(0, y))
+	return preset(ui.Animation{Duration: 400 * time.Millisecond, Ease: ToastEase}, 0, nil, pose, pose, false)
 }
-
-func Collapse() ui.ElementTransition {
-	return ui.ElementTransition{
-		Duration: 200 * time.Millisecond,
-		Ease:     EaseOut,
-		Enter:    &ui.Motion{Collapse: true, Y: 6},
-		Exit:     &ui.Motion{Collapse: true, Y: -6},
-	}
-}
-
-// Toward turns the offset of a preset made for an element below its anchor, as Popup and Tooltip
-// are, so that it starts at the anchor from side.
-func Toward(tr ui.ElementTransition, side Side) ui.ElementTransition {
-	turn := func(m *ui.Motion) *ui.Motion {
-		if m == nil {
-			return nil
-		}
-		t := *m
-		switch side {
-		case Top:
-			t.Y = -m.Y
-		case Right:
-			t.X, t.Y = m.Y, 0
-		case Left:
-			t.X, t.Y = -m.Y, 0
-		}
-		return &t
-	}
-	tr.Enter, tr.Exit = turn(tr.Enter), turn(tr.Exit)
-	return tr
+func Collapse() s.Attr {
+	return s.Of(s.Enter(s.Height(0), s.Y(6), s.Opacity(0)), s.Exit(s.Height(0), s.Y(-6), s.Opacity(0)), ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: EaseOut}, Height: true, Pose: true, Opacity: true}))
 }

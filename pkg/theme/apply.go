@@ -11,35 +11,38 @@ import (
 // once with NewConfig and apply it at the top of each view; the components
 // inside then draw with its tokens.
 type Config struct {
-	light, dark           Tokens
-	lightTheme, darkTheme *ui.Theme
+	light, dark               Tokens
+	lightTheme, darkTheme     *ui.Theme
+	surfaceOnce               sync.Once
+	lightSurface, darkSurface Tokens
 }
 
 var (
 	// configs maps each theme a Config made to the tokens it came from, so
 	// TokensOf follows whichever theme the widgets being built take: the
 	// window's, or that of a Themed around them.
-	configs sync.Map // *ui.Theme -> *Tokens
+	configs sync.Map // *ui.Theme -> *Config
 
 	defaults = NewConfig(lightTokens, darkTokens)
 )
 
 // NewConfig makes a Config from a light and a dark set of tokens. Their Dark
 // fields are set to match. Keep the Config for the life of the app rather than
-// making one for each frame: every Config is remembered.
+// constructing it repeatedly. Window themes retain their token configurations.
 func NewConfig(light, dark Tokens) *Config {
 	light.Dark, dark.Dark = false, true
 	cfg := &Config{light: light, dark: dark}
 	cfg.lightTheme, cfg.darkTheme = cfg.light.Theme(), cfg.dark.Theme()
-	configs.Store(cfg.lightTheme, &cfg.light)
-	configs.Store(cfg.darkTheme, &cfg.dark)
+	configs.Store(cfg.lightTheme, cfg)
+	configs.Store(cfg.darkTheme, cfg)
 	return cfg
 }
 
-// Apply makes the frame use the Config's light or dark theme, following the
+// Apply makes the window use the Config's light or dark theme, following the
 // system's appearance.
-func (cfg *Config) Apply(c *ui.Context) {
-	c.SetTheme(cfg.Theme(c.Theme().Dark))
+func (cfg *Config) Apply() {
+	c := ui.Current()
+	c.SetThemes(cfg.lightTheme, cfg.darkTheme)
 }
 
 // Theme returns the Config's dark or light theme, for a Themed subtree.
@@ -62,18 +65,28 @@ func (cfg *Config) Tokens(dark bool) *Tokens {
 // Default returns the Config of Cogo's own tokens, which Apply uses.
 func Default() *Config { return defaults }
 
-// Apply makes the frame use Cogo's light or dark theme, following the
+// Apply makes the window use Cogo's light or dark theme, following the
 // system's appearance.
-func Apply(c *ui.Context) { defaults.Apply(c) }
+func Apply() { defaults.Apply() }
 
 // TokensOf returns a copy of the tokens of the theme the widgets being built
 // take: those of the Config that made it, or Cogo's light or dark tokens
 // for any other theme.
-func TokensOf(c *ui.Context) *Tokens {
-	th := c.Theme()
-	if tk, ok := configs.Load(th); ok {
-		t := *tk.(*Tokens)
-		return &t
+func TokensOf() *Tokens {
+	th := ui.Current().Theme()
+	return configOf(th).Tokens(th.Dark)
+}
+
+// AppearanceTokens returns both palettes for the active window or Themed subtree.
+// Use them to construct paint-time colors for APIs that accept a fixed style at mount.
+func AppearanceTokens() (light, dark *Tokens) {
+	cfg := configOf(ui.Current().Theme())
+	return cfg.Tokens(false), cfg.Tokens(true)
+}
+
+func configOf(th *ui.Theme) *Config {
+	if cfg, ok := configs.Load(th); ok {
+		return cfg.(*Config)
 	}
-	return defaults.Tokens(th.Dark)
+	return defaults
 }

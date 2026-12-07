@@ -3,10 +3,12 @@ package layout
 import (
 	"time"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/JerichoDing/cogo/pkg/internal/gesture"
 	"github.com/JerichoDing/cogo/pkg/internal/l10n"
 	"github.com/JerichoDing/cogo/pkg/motion"
 	"github.com/JerichoDing/cogo/pkg/theme"
+	sty "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 type ScrollDirection int
@@ -39,125 +41,148 @@ const (
 	barTransition = 150 * time.Millisecond
 )
 
-type scrollBars struct{ lastX, lastY float32 }
-
 // ScrollArea scrolls content in a box with Cogo's scroll bars: thin thumbs inset from the edges
 // that show at once while the content scrolls and for half a second after, fade in while the
 // pointer is over the box, widen under the pointer, and scroll the content as they are dragged.
 // Give the returned box its size.
-func ScrollArea(c *ui.Context, p ScrollAreaProps, content func()) ui.Element {
-	tk := theme.TokensOf(c)
-	root := ui.Box(c)
-	bars := ui.Local(root, "bars", func() scrollBars { return scrollBars{} })
+func ScrollArea(p ScrollAreaProps, content func()) ui.Element {
+	tk := theme.SurfaceTokens()
+	root := ui.Box()
+
 	state := p.State
 	if state == nil {
-		state = ui.Local(root, "scroll", func() ui.ScrollState { return ui.ScrollState{} })
+		state = ui.NewScrollState()
 	}
-	moved := state.X != bars.lastX || state.Y != bars.lastY
-	bars.lastX, bars.lastY = state.X, state.Y
-	if moved {
-		root.Jump("hold", 1)
-	}
-	scrolling := root.AnimateTo("hold", 0, ui.Animation{Duration: scrollHold}) > 0
-	size := root.Bounds()
-
+	rootSize := root.Size()
+	over, scrolling := ui.NewSignal(false), ui.NewSignal(false)
+	root.OnHover(over.Set)
+	ctx := ui.Current()
+	var cancel func()
+	ui.Watch(func() ui.Point { return ui.Point{X: state.X(), Y: state.Y()} }, func(at, last ui.Point) {
+		if at == last {
+			return
+		}
+		scrolling.Set(true)
+		if cancel != nil {
+			cancel()
+		}
+		cancel = ctx.After(scrollHold, func() { scrolling.Set(false) })
+	})
+	ui.OnCleanup(func() {
+		if cancel != nil {
+			cancel()
+		}
+	})
 	root.Children(func() {
 		var s ui.Element
 		switch p.Direction {
 		case Horizontal:
-			s = ui.ScrollHorizontal(c)
+			s = ui.ScrollView().Style(sty.Direction(sty.Horizontal), sty.Overflow(sty.ScrollX))
 		case Both:
-			s = ui.ScrollBoth(c)
+			s = ui.ScrollView().Style(sty.Overflow(sty.ScrollBoth))
 		default:
-			s = ui.Scroll(c)
+			s = ui.ScrollView()
 		}
-		s.Fill().Scrollbars(false).TrackScroll(state).Children(content)
+		s.Style(sty.Width(sty.Fill), sty.Height(sty.Fill)).Scrollbars(false).TrackScroll(state).Children(content)
 		if p.Fade {
-			fadeEdges(s, p.Direction, size, state)
+			ui.Effect(func() {
+				size := rootSize.Get()
+				vertical := fade(180, size.Height, state.Y(), state.MaxY()-state.Y())
+				horizontal := fade(90, size.Width, state.X(), state.MaxX()-state.X())
+				switch p.Direction {
+				case Horizontal:
+					s.Mask(ui.Mask{Image: horizontal})
+				case Both:
+					s.Mask(ui.Mask{Image: vertical, Composite: ui.MaskIntersect}, ui.Mask{Image: horizontal})
+				default:
+					s.Mask(ui.Mask{Image: vertical})
+				}
+			})
 		}
-		if p.Direction != Horizontal && state.MaxY > 0 {
-			scrollBar(c, tk, root, state, size, moved, scrolling, true)
+		if p.Direction != Horizontal {
+			scrollBar(tk, rootSize, state, over, scrolling, true)
 		}
-		if p.Direction != Vertical && state.MaxX > 0 {
-			scrollBar(c, tk, root, state, size, moved, scrolling, false)
+		if p.Direction != Vertical {
+			scrollBar(tk, rootSize, state, over, scrolling, false)
 		}
 	})
 	return root
 }
 
-func scrollBar(c *ui.Context, tk *theme.Tokens, root ui.Element, state *ui.ScrollState, size ui.Rect, moved, scrolling, vertical bool) {
-	view, limit, at := size.H, state.MaxY, state.Y
-	strip := ui.Box(c.Key(vertical)).Absolute()
+func scrollBar(tk *theme.Tokens, rootSize ui.Reader[ui.Size], state *ui.ScrollState, over, scrolling *ui.Signal[bool], vertical bool) {
+	limit, at := state.MaxX, state.X
 	if vertical {
-		strip.Top(0).Bottom(0).Right(0).Width(barHit)
-	} else {
-		view, limit, at = size.W, state.MaxX, state.X
-		strip.Left(0).Right(0).Bottom(0).Height(barHit)
+		limit, at = state.MaxY, state.Y
 	}
-	track := view - 2*barInset
-	length := min(track, max(thumbMin, track*view/(view+limit)))
-	offset := barInset + (track-length)*at/limit
-
-	strip.Children(func() {
-		thumb := ui.ButtonBase(c).Absolute().Label(l10n.Text(c, "scrollThumb")).Background(tk.TextQuaternary)
-		dx, dy, held := thumb.Dragged()
-		if held && track > length {
-			if vertical {
-				state.Y = clamp(state.Y+dy*limit/(track-length), 0, limit)
-			} else {
-				state.X = clamp(state.X+dx*limit/(track-length), 0, limit)
-			}
-		}
-
-		width := float32(thumbRest)
-		if strip.Hovered() || held {
-			width = thumbHover
-		}
-		width = thumb.AnimateTo("width", width, ui.Animation{Duration: barTransition, Ease: motion.EaseOut})
-		thumb.Radius(width / 2)
+	ui.Show(func() bool { return limit() > 0 }, func() {
+		strip := ui.Box().Style(sty.Position(sty.Absolute))
 		if vertical {
-			thumb.Right(barInset).Top(offset).Width(width).Height(length)
+			strip.Style(sty.Top(0), sty.Bottom(0), sty.Right(0), sty.Width(barHit))
 		} else {
-			thumb.Bottom(barInset).Left(offset).Height(width).Width(length)
+			strip.Style(sty.Left(0), sty.Right(0), sty.Bottom(0), sty.Height(barHit))
 		}
-
-		fade := ui.Animation{Duration: barTransition, Ease: motion.EaseOut}
-		var shown float32
-		switch {
-		case moved || held:
-			shown = thumb.Jump("shown", 1)
-		case scrolling || root.Hovered():
-			shown = thumb.AnimateTo("shown", 1, fade)
-		default:
-			shown = thumb.AnimateTo("shown", 0, fade)
+		hover, held := ui.NewSignal(false), ui.NewSignal(false)
+		strip.OnHover(hover.Set)
+		view := func() float32 {
+			sz := rootSize.Get()
+			if vertical {
+				return sz.Height
+			}
+			return sz.Width
 		}
-		thumb.Opacity(shown)
-		strip.IgnoreInput(shown == 0 && !root.Hovered())
+		track := func() float32 { return max(0, view()-2*barInset) }
+		length := func() float32 { return min(track(), max(thumbMin, track()*view()/max(1, view()+limit()))) }
+		offset := func() float32 { return barInset + (track()-length())*at()/max(1, limit()) }
+		strip.Children(func() {
+			thumb := ui.ButtonBase().Label(l10n.Text("scrollThumb")).Style(sty.Position(sty.Absolute), sty.Background(tk.TextQuaternary))
+			width := ui.AnimateTo(func() float32 {
+				if hover.Get() || held.Get() {
+					return thumbHover
+				}
+				return thumbRest
+			}, ui.Animation{Duration: barTransition, Ease: motion.EaseOut})
+			opacity := ui.AnimateTo(func() float32 {
+				if over.Get() || scrolling.Get() || held.Get() {
+					return 1
+				}
+				return 0
+			}, ui.Animation{Duration: barTransition, Ease: motion.EaseOut})
+			ui.Watch(scrolling.Get, func(moving, _ bool) {
+				if moving {
+					opacity.Jump(1)
+				}
+			})
+			thumb.Style(sty.Opacity(opacity.Get), sty.Radius(3))
+			if vertical {
+				thumb.Style(sty.Right(barInset), sty.Top(offset), sty.Width(width.Get), sty.Height(length))
+			} else {
+				thumb.Style(sty.Bottom(barInset), sty.Left(offset), sty.Height(width.Get), sty.Width(length))
+			}
+			gesture.OnDrag(thumb, func(dx, dy float32, on bool) {
+				held.Set(on)
+				if !on || track() <= length() {
+					return
+				}
+				factor := limit() / (track() - length())
+				if vertical {
+					state.ScrollTo(state.X(), clamp(at()+dy*factor, 0, limit()))
+				} else {
+					state.ScrollTo(clamp(at()+dx*factor, 0, limit()), state.Y())
+				}
+			})
+		})
 	})
 }
 
-func fadeEdges(s ui.Element, d ScrollDirection, size ui.Rect, state *ui.ScrollState) {
-	vertical := fade(180, size.H, state.Y, state.MaxY-state.Y)
-	horizontal := fade(90, size.W, state.X, state.MaxX-state.X)
-	switch d {
-	case Horizontal:
-		s.MaskLinearGradient(horizontal)
-	case Both:
-		s.Masks(ui.Mask{Image: vertical, Composite: ui.MaskIntersect}, ui.Mask{Image: horizontal})
-	default:
-		s.MaskLinearGradient(vertical)
-	}
-}
-
 func fade(angle, length, before, after float32) ui.LinearGradient {
-	black := ui.RGB(0, 0, 0)
+	black := sty.RGB(0, 0, 0)
 	if length <= 0 {
 		return ui.LinearGradient{From: black, To: black}
 	}
 	start := min(fadeSize, max(before, 0)) / length
 	end := 1 - min(fadeSize, max(after, 0))/length
 	return ui.LinearGradient{Angle: angle, Stops: []ui.GradientStop{
-		{Color: ui.Transparent, At: 0}, {Color: black, At: start}, {Color: black, At: end}, {Color: ui.Transparent, At: 1},
+		{Color: sty.Transparent, At: 0}, {Color: black, At: start}, {Color: black, At: end}, {Color: sty.Transparent, At: 1},
 	}}
 }
 

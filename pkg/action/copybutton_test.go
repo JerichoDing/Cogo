@@ -4,17 +4,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/JerichoDing/cogo/pkg/internal/testkit"
+	"github.com/egoist/mygo/ui"
 )
 
 func TestCopyButtonCopiesAndConfirms(t *testing.T) {
-	tt := ui.NewTester(testkit.Centered(func(c *ui.Context) { CopyButton(c, "go get github.com/JerichoDing/cogo", CopyButtonProps{}) }), 300, 100)
+	tt := ui.NewTester(testkit.Centered(func() { CopyButton("go get github.com/JerichoDing/cogo", CopyButtonProps{}) }), 300, 100)
 	info, ok := tt.AccessByRole(ui.RoleButton, "Copy")
 	if !ok {
 		t.Fatal("no Copy button")
 	}
-	tt.ClickAt(info.Bounds.X+info.Bounds.W/2, info.Bounds.Y+info.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: info.Bounds.X + info.Bounds.W/2, Y: info.Bounds.Y + info.Bounds.H/2})
 	tt.Frame()
 	if got := tt.Clipboard(); got != "go get github.com/JerichoDing/cogo" {
 		t.Errorf("clipboard %q", got)

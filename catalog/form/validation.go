@@ -5,16 +5,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/JerichoDing/cogo/pkg/field"
 	"github.com/JerichoDing/cogo/pkg/form"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 type Account struct {
 	Email, Slug, Password, Confirm string
 }
-
-var accountForm = form.New(Account{})
 
 func checkSlug(ctx context.Context, v any) string {
 	select {
@@ -29,52 +28,50 @@ func checkSlug(ctx context.Context, v any) string {
 	return ""
 }
 
-func Validation(c *ui.Context) {
-	f := accountForm
+func Validation() {
+	f := form.New(Account{})
 	invalid := func(name string) bool { return f.Error(name) != "" }
-	ui.Column(c).Width(480).Children(func() {
-		form.View(c, f, form.Props[Account]{Layout: form.Vertical}, func() {
-			form.Group(c, f, form.GroupProps{Title: "Create account"}, func() {
-				form.Field(c, f, form.FieldProps{Name: "email", Label: "Email", Required: true, Value: f.Values.Email,
+	ui.Column().Style(s.Width(480)).Children(func() {
+		form.View(f, form.Props[Account]{Layout: form.Vertical}, func() {
+			form.Group(f, form.GroupProps{Title: "Create account"}, func() {
+				email := form.Bind(f, &f.Values.Email)
+				form.Field(f, form.FieldProps{Name: "email", Label: "Email", Required: true, Value: email,
 					Validate: func() string {
 						if !strings.Contains(f.Values.Email, "@") {
 							return "Enter an email address"
 						}
 						return ""
 					}}, func() {
-					field.Input(c, &f.Values.Email, field.InputProps{Placeholder: "you@example.com", Invalid: invalid("email")})
+					field.Input(email, field.InputProps{Placeholder: "you@example.com", InvalidWhen: func() bool { return invalid("email") }})
 				})
-				form.Field(c, f, form.FieldProps{Name: "slug", Label: "Slug", Desc: "Checked against taken names as you type", Value: f.Values.Slug,
+				slug := form.Bind(f, &f.Values.Slug)
+				form.Field(f, form.FieldProps{Name: "slug", Label: "Slug", Desc: "Checked against taken names as you type", Value: slug,
 					ValidateOn: form.ValidateChange, ValidateAsync: checkSlug, ValidateDebounce: 300 * time.Millisecond}, func() {
-					suffix := ""
-					if f.Validating("slug") {
-						suffix = "Checking…"
-					}
-					field.Input(c, &f.Values.Slug, field.InputProps{Placeholder: `try "admin"`, Invalid: invalid("slug")})
-					if suffix != "" {
-						ui.Text(c, suffix).FontSize(12)
-					}
+					field.Input(slug, field.InputProps{Placeholder: `try "admin"`, InvalidWhen: func() bool { return invalid("slug") }})
+					ui.Show(func() bool { return f.Validating("slug") }, func() { ui.Text("Checking…").Style(s.FontSize(12)) })
 				})
-				form.Field(c, f, form.FieldProps{Name: "password", Label: "Password", Required: true, Value: f.Values.Password,
+				password := form.Bind(f, &f.Values.Password)
+				form.Field(f, form.FieldProps{Name: "password", Label: "Password", Required: true, Value: password,
 					Validate: func() string {
 						if len(f.Values.Password) < 8 {
 							return "At least 8 characters"
 						}
 						return ""
 					}}, func() {
-					field.InputPassword(c, &f.Values.Password, field.InputProps{Invalid: invalid("password")})
+					field.InputPassword(password, field.InputProps{InvalidWhen: func() bool { return invalid("password") }})
 				})
-				form.Field(c, f, form.FieldProps{Name: "confirm", Label: "Confirm password", Required: true, Value: f.Values.Confirm, Deps: []string{"password"},
+				confirm := form.Bind(f, &f.Values.Confirm)
+				form.Field(f, form.FieldProps{Name: "confirm", Label: "Confirm password", Required: true, Value: confirm, Deps: []string{"password"},
 					Validate: func() string {
 						if f.Values.Confirm != f.Values.Password {
 							return "The passwords differ"
 						}
 						return ""
 					}}, func() {
-					field.InputPassword(c, &f.Values.Confirm, field.InputProps{Invalid: invalid("confirm")})
+					field.InputPassword(confirm, field.InputProps{InvalidWhen: func() bool { return invalid("confirm") }})
 				})
 			})
-			form.SubmitFooter(c, f, form.SubmitFooterProps{Texts: form.FooterTexts{Submit: "Create account"}})
+			form.SubmitFooter(f, form.SubmitFooterProps{Texts: form.FooterTexts{Submit: "Create account"}})
 		})
 	})
 }

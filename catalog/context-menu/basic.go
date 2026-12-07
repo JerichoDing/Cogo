@@ -1,13 +1,12 @@
 package contextmenu
 
 import (
-	"github.com/egoist/mygo/ui"
 	"github.com/JerichoDing/cogo/pkg/lucide"
 	"github.com/JerichoDing/cogo/pkg/overlay"
 	"github.com/JerichoDing/cogo/pkg/theme"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
-
-var lastPick = "nothing yet"
 
 var fileItems = []overlay.MenuItem{
 	{Key: "open", Label: "Open", Icon: lucide.FolderOpen()},
@@ -17,17 +16,18 @@ var fileItems = []overlay.MenuItem{
 	{Key: "delete", Label: "Delete", Icon: lucide.Trash(), Danger: true},
 }
 
-func Basic(c *ui.Context) {
-	tk := theme.TokensOf(c)
-	ui.Column(c).Gap(12).AlignItems(ui.Center).Children(func() {
-		area := ui.Column(c).Size(360, 160).Radius(tk.BorderRadiusLG).Border(1, tk.Border).BorderStyle(ui.BorderDashed).
-			Justify(ui.Center).AlignItems(ui.Center).Focusable().Label("Right-click area")
+func Basic() {
+	lastPick := ui.NewSignal("nothing yet")
+	tk := theme.SurfaceTokens()
+	ui.Column().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
+
+		area := ui.Column().Style(s.Width(360), s.Height(160), s.Radius(tk.BorderRadiusLG), s.BorderWidth(1), s.BorderColor(tk.Border), s.BorderStyle(s.Dashed), s.Justify(s.Center), s.Align(s.Center)).Focusable().Label("Right-click area")
 		area.Children(func() {
-			ui.Text(c, "Right-click here").TextColor(tk.TextSecondary)
+
+			ui.Text("Right-click here").Style(s.TextColor(tk.TextSecondary))
 		})
-		if key := overlay.ContextMenu(c, area, overlay.DropdownMenuProps{Items: fileItems}); key != "" {
-			lastPick = key
-		}
-		ui.Text(c, "Last chosen: "+lastPick).TextColor(tk.TextSecondary)
+		overlay.ContextMenu(area, overlay.DropdownMenuProps{Items: fileItems, OnSelect: lastPick.Set})
+
+		ui.Text(func() string { return "Last chosen: " + lastPick.Get() }).Style(s.TextColor(tk.TextSecondary))
 	})
 }

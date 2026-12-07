@@ -4,19 +4,20 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/JerichoDing/cogo/pkg/internal/testkit"
 	"github.com/JerichoDing/cogo/pkg/theme"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 func TestRadioGroupSelectsOneValue(t *testing.T) {
 	tk := theme.Light()
-	size := "m"
-	tt := ui.NewTester(testkit.Centered(func(c *ui.Context) {
-		RadioGroup(c, RadioGroupProps{}, func() {
-			Radio(c, &size, "s", "Small", RadioProps{})
-			Radio(c, &size, "m", "Medium", RadioProps{})
-			Radio(c, &size, "l", "Large", RadioProps{})
+	size := ui.NewSignal("m")
+	tt := ui.NewTester(testkit.Centered(func() {
+		RadioGroup(RadioGroupProps{}, func() {
+			Radio(size, "s", "Small", RadioProps{})
+			Radio(size, "m", "Medium", RadioProps{})
+			Radio(size, "l", "Large", RadioProps{})
 		})
 	}), 400, 100)
 	if err := tt.Click("Large"); err != nil {
@@ -24,12 +25,12 @@ func TestRadioGroupSelectsOneValue(t *testing.T) {
 	}
 	tt.Advance(time.Second)
 	tt.Frame()
-	if size != "l" {
-		t.Fatalf("size %q after clicking Large", size)
+	if size.Get() != "l" {
+		t.Fatalf("size %q after clicking Large", size.Get())
 	}
 	l, _ := tt.Find("Large")
 	m, _ := tt.Find("Medium")
-	dot := func(r ui.Rect) (ui.Color, ui.Color) {
+	dot := func(r ui.Rect) (s.Color, s.Color) {
 		cx, cy := r.X-8-8, r.Y+r.H/2
 		return testkit.PixelAt(tt, 400, cx, cy), testkit.PixelAt(tt, 400, cx+5.5, cy)
 	}
@@ -43,11 +44,11 @@ func TestRadioGroupSelectsOneValue(t *testing.T) {
 
 func TestRadioDotScalesInAndOut(t *testing.T) {
 	tk := theme.Light()
-	size := "m"
-	tt := ui.NewTester(testkit.Centered(func(c *ui.Context) {
-		RadioGroup(c, RadioGroupProps{}, func() {
-			Radio(c, &size, "m", "Medium", RadioProps{})
-			Radio(c, &size, "l", "Large", RadioProps{})
+	size := ui.NewSignal("m")
+	tt := ui.NewTester(testkit.Centered(func() {
+		RadioGroup(RadioGroupProps{}, func() {
+			Radio(size, "m", "Medium", RadioProps{})
+			Radio(size, "l", "Large", RadioProps{})
 		})
 	}), 400, 100)
 	center := func(label string) (float32, float32) {
