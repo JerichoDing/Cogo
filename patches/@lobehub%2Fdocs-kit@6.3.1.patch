@@ -122,3 +122,13 @@ diff --git a/site/compiler/finalizeBuild.ts b/site/compiler/finalizeBuild.ts
    const normalized = normalizePathname(pathname);
    const html = artifactHtmlPath(outputDirectory, normalized);
    if (html && existsSync(html)) return { html, path: html };
+--- a/site/components/DocsShell/navigation.ts
++++ b/site/components/DocsShell/navigation.ts
+@@ -200,6 +200,7 @@
+   documents: readonly DocumentManifestEntry[],
+   pathname: string,
+ ): BreadcrumbItem[] {
++  pathname = pathname.replace(/\/+$/, '') || '/';
+   if (pathname === '/') return [{ label: 'Home' }];
+ 
+   const overview = findOverview(navigation, pathname);
