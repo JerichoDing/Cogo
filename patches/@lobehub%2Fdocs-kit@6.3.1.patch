@@ -124,10 +124,23 @@ diff --git a/site/compiler/finalizeBuild.ts b/site/compiler/finalizeBuild.ts
    if (html && existsSync(html)) return { html, path: html };
 --- a/site/components/DocsShell/navigation.ts
 +++ b/site/components/DocsShell/navigation.ts
-@@ -200,6 +200,7 @@
+@@ -84,8 +84,8 @@
+ export const categoryKey = (section: NavigationSection, categoryTitle: string) =>
+   `${sectionKey(section)}/${categoryTitle}`;
+ 
+-export const SKILLS_PATHNAME = '/skills.md';
+-export const LLMS_PATHNAME = '/llms.txt';
++export const SKILLS_PATHNAME = `${import.meta.env.BASE_URL}skills.md`;
++export const LLMS_PATHNAME = `${import.meta.env.BASE_URL}llms.txt`;
+ 
+ // Raw text resources are not client routes, so they open as plain documents.
+ const agentLinks: TopLink[] = [
+@@ -200,6 +200,9 @@
    documents: readonly DocumentManifestEntry[],
    pathname: string,
  ): BreadcrumbItem[] {
++  const base = import.meta.env.BASE_URL;
++  if (base !== '/' && pathname.startsWith(base)) pathname = '/' + pathname.slice(base.length);
 +  pathname = pathname.replace(/\/+$/, '') || '/';
    if (pathname === '/') return [{ label: 'Home' }];
  
