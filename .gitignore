@@ -7,3 +7,4 @@ dist/
 react-router.config.mjs
 .wrangler/
 public/_headers
+.DS_Store
