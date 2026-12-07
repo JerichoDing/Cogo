@@ -1,0 +1,15 @@
+package theme
+
+func Light() *Tokens {
+	t := lightTokens
+	return &t
+}
+
+func Dark() *Tokens {
+	t := darkTokens
+	return &t
+}
+
+func ColorTokenNames() []string {
+	return append([]string(nil), colorTokenNames...)
+}
