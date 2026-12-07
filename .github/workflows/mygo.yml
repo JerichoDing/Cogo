@@ -1,9 +1,10 @@
-name: MyGo compatibility
+name: Build and release
 
 on:
   pull_request:
   push:
     branches: [main]
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
   workflow_dispatch:
     inputs:
       version:
@@ -30,3 +31,68 @@ jobs:
             MYGO_VERSION=$(go list -m -f '{{.Version}}' github.com/egoist/mygo)
           fi
           ./scripts/check-mygo.sh "$MYGO_VERSION"
+
+  build:
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - run: bun run tsc --noEmit
+      - name: Package the static site and desktop examples
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          mkdir -p packages
+          test -s dist/index.html
+          test -s dist/mygo/wasm_exec.js
+          test -s dist/mygo/catalog.*.wasm
+          tar -czf packages/cogo-web.tar.gz -C dist .
+          for target in darwin/arm64 darwin/amd64 linux/amd64 windows/amd64; do
+            export GOOS=${target%/*} GOARCH=${target#*/}
+            base="cogo-desktop-$GOOS-$GOARCH"
+            binary=cogo-desktop
+            if [ "$GOOS" = windows ]; then binary=cogo-desktop.exe; fi
+            go build -trimpath -ldflags="-s -w" -o "$RUNNER_TEMP/$binary" ./examples/desktop
+            if [ "$GOOS" = windows ]; then
+              zip -j "packages/$base.zip" "$RUNNER_TEMP/$binary"
+            else
+              tar -czf "packages/$base.tar.gz" -C "$RUNNER_TEMP" "$binary"
+            fi
+          done
+          (cd packages && sha256sum *.tar.gz *.zip > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cogo-build
+          path: packages/
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: [verify, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: cogo-build
+          path: packages
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          (cd packages && sha256sum -c SHA256SUMS)
+          gh release create "$TAG" packages/* --verify-tag --title "Cogo $TAG" --generate-notes

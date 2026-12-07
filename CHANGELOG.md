@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.0.1 (2026-12-07)
 
 - Adopt MyGo 1.0 retained views, signal-bound controls and event handlers.
 - Give the desktop workspace a continuous document canvas and share its light and dark palette with the component catalog.
