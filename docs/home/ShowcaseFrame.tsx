@@ -3,8 +3,8 @@ import { mygoFrameSrc } from '../components/mygoFrame';
 export function ShowcaseFrame() {
   return (
     <div className="mygo-showcase">
-      <img alt="" aria-hidden className="mygo-showcase-poster mygo-shot-light" src="/home/showcase-light.png" />
-      <img alt="" aria-hidden className="mygo-showcase-poster mygo-shot-dark" src="/home/showcase-dark.png" />
+      <img alt="" aria-hidden className="mygo-showcase-poster mygo-shot-light" src={`${import.meta.env.BASE_URL}home/showcase-light.png`} />
+      <img alt="" aria-hidden className="mygo-showcase-poster mygo-shot-dark" src={`${import.meta.env.BASE_URL}home/showcase-dark.png`} />
       <iframe
         className="mygo-showcase-live"
         loading="lazy"

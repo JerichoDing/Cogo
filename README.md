@@ -35,6 +35,8 @@ Go 项目可用 `go get github.com/JerichoDing/cogo@v0.0.1` 安装首个版本�
 
 提交到 `main` 或发起拉取请求时，GitHub Actions 会检查组件、构建文档站并打包桌面示例。发布新版本时，推送形如 `v0.0.2` 的 Git 标签。该标签的检查和构建全部通过后，工作流会创建对应的 GitHub Release 并附上产物。
 
+GitHub Pages 文档站在 [jerichoding.github.io/cogo](https://jerichoding.github.io/cogo/) 自动更新。每次推送到 `main` 时，GitHub Actions 会构建并部署包含组件演示的站点。
+
 ## 升级 MyGo
 
 当前依赖固定在 MyGo 1.0 的预发布版本 `v1.0.0-beta.2`。颜色、圆角和字体尺寸由 [Cogo 主题](pkg/theme/defaults.go) 定义，经 [主题映射](pkg/theme/theme.go) 传入引擎。组件语义、动效参数和桌面布局均有本项目的回归测试。

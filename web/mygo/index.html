@@ -38,7 +38,7 @@
         }
       } catch {}
     </script>
-    <script src="/mygo/wasm_exec.js"></script>
+    <script src="./wasm_exec.js"></script>
     <script>
       const wasm = __WASM__
       const dev = __DEV__
@@ -72,7 +72,7 @@
           loaded ??= event.id
         })
       }
-      const url = "/mygo/" + wasm
+      const url = new URL(wasm, document.baseURI).href
       const host = (() => {
         try {
           return !dev && parent !== window && parent.location.origin === location.origin ? parent : null

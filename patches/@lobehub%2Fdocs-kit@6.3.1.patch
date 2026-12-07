@@ -23,9 +23,102 @@ index 9871e55a0654c0a1df4f382c10c501a5d009eb63..e43b9088b35c6450dc53659799d0423a
        logo={
 -        <LobeHub className="docs-brand-logo" extra={productName} size={LOGO_SIZE} type="combine" />
 +        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-+          <img alt="" src="/favicon.svg" height={LOGO_SIZE} width={LOGO_SIZE} />
++          <img alt="" src={`${import.meta.env.BASE_URL}favicon.svg`} height={LOGO_SIZE} width={LOGO_SIZE} />
 +          <strong>{siteConfig.title}</strong>
 +        </span>
        }
        renderLink={({ children: content, href, ...linkProps }) => (
          <Link {...linkProps} to={href}>
+diff --git a/site/compiler/finalizeBuild.ts b/site/compiler/finalizeBuild.ts
+--- a/site/compiler/finalizeBuild.ts
++++ b/site/compiler/finalizeBuild.ts
+@@ -158,6 +158,12 @@ export async function finalizeDocumentationBuild(
+     const buildSearchIndex = dependencies.buildSearchIndex ?? buildPagefind;
+     const auditArtifact = dependencies.auditArtifact ?? auditDocumentationArtifact;
+ 
++    if (process.env.COGO_BASE_PATH && process.env.COGO_BASE_PATH !== '/') {
++      const baseDirectory = path.join(client, process.env.COGO_BASE_PATH);
++      copyFileSync(path.join(client, 'index.html'), path.join(client, '__spa-fallback.html'));
++      cpSync(baseDirectory, client, { recursive: true });
++      rmSync(baseDirectory, { recursive: true });
++    }
+     cpSync(client, stagedDirectory, { recursive: true });
+     copyFileSync(
+       path.resolve(stagedDirectory, '404/index.html'),
+--- a/site/root.tsx
++++ b/site/root.tsx
+@@ -18,15 +18,15 @@
+ import { styles } from './styles/globalStyles';
+ 
+ const DEFAULT_FAVICONS: Record<string, string> = {
+-  appleTouchIcon: '/apple-touch-icon.png',
+-  icon: '/favicon.ico',
+-  icon16: '/favicon-16x16.png',
+-  icon32: '/favicon-32x32.png',
++  appleTouchIcon: `${import.meta.env.BASE_URL}apple-touch-icon.png`,
++  icon: `${import.meta.env.BASE_URL}favicon.ico`,
++  icon16: `${import.meta.env.BASE_URL}favicon-16x16.png`,
++  icon32: `${import.meta.env.BASE_URL}favicon-32x32.png`,
+ };
+ 
+ export function loader() {
+   const version = createHash('sha256').update(getThemeCss()).digest('hex').slice(0, 16);
+-  return { themeStylesheetHref: `/theme-vars.css?v=${version}` };
++  return { themeStylesheetHref: `${import.meta.env.BASE_URL}theme-vars.css?v=${version}` };
+ }
+ 
+ export const links: LinksFunction = () => {
+@@ -56,7 +56,7 @@
+         <style>{'@layer docs-reset, docs-prose, lobe-base, lobe-popup, lobe-ui;'}</style>
+         <ThemeBootstrap prefersColor={siteConfig.themeConfig?.prefersColor} />
+         <Meta />
+-        <link href={data?.themeStylesheetHref ?? '/theme-vars.css'} rel="stylesheet" />
++        <link href={data?.themeStylesheetHref ?? `${import.meta.env.BASE_URL}theme-vars.css`} rel="stylesheet" />
+         <Links />
+       </head>
+       <body>
+--- a/site/search/loadSearchEngine.ts
++++ b/site/search/loadSearchEngine.ts
+@@ -9,7 +9,7 @@
+ };
+ 
+ export { PAGEFIND_HMR_EVENT } from './types';
+-const PAGEFIND_MODULE_PATH = '/pagefind/pagefind.js';
++const PAGEFIND_MODULE_PATH = `${import.meta.env.BASE_URL}pagefind/pagefind.js`;
+ let browserPagefindGeneration = 0;
+ 
+ type ImportPagefindModule = (specifier: string) => Promise<PagefindModule>;
+--- a/vite.config.ts
++++ b/vite.config.ts
+@@ -104,6 +104,7 @@
+ };
+ 
+ export default defineConfig({
++  base: process.env.COGO_BASE_PATH || '/',
+   optimizeDeps: process.env.VITEST
+     ? { noDiscovery: true }
+     : {
+--- a/site/compiler/audit/artifactAudit.ts
++++ b/site/compiler/audit/artifactAudit.ts
+@@ -303,7 +303,11 @@
+   if (url.origin !== BUNDLE_ORIGIN || !/\.m?js$/i.test(url.pathname)) return;
+   let decoded: string;
+   try {
+-    decoded = decodeURIComponent(url.pathname.slice(1));
++    const base = process.env.COGO_BASE_PATH;
++    const pathname = base && base !== '/' && url.pathname.startsWith(base)
++      ? url.pathname.slice(base.length)
++      : url.pathname.slice(1);
++    decoded = decodeURIComponent(pathname);
+   } catch {
+     return;
+   }
+@@ -447,6 +451,8 @@
+   outputDirectory: string,
+   pathname: string,
+ ): { html?: string; path?: string } => {
++  const base = process.env.COGO_BASE_PATH;
++  if (base && base !== '/' && pathname.startsWith(base)) pathname = '/' + pathname.slice(base.length);
+   const normalized = normalizePathname(pathname);
+   const html = artifactHtmlPath(outputDirectory, normalized);
+   if (html && existsSync(html)) return { html, path: html };

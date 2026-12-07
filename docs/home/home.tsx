@@ -37,7 +37,7 @@ export default function Home({ description }: { description: string }) {
         <h2 id="home-features">Foundations</h2>
         <Features />
       </section>
-      <footer><a href="/skills.md">skills.md</a><a href="/llms.txt">llms.txt</a></footer>
+      <footer><a href={`${import.meta.env.BASE_URL}skills.md`}>skills.md</a><a href={`${import.meta.env.BASE_URL}llms.txt`}>llms.txt</a></footer>
     </div>
   );
 }

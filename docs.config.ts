@@ -4,7 +4,7 @@ export default {
   publicDocs: ['docs/getting-started.mdx'],
   description: 'Cogo components for MyGo desktop apps, drawn on the GPU in pure Go.',
   favicons: {
-    icon: '/favicon.svg',
+    icon: `${process.env.COGO_BASE_PATH || '/'}favicon.svg`,
   },
   siteUrl: process.env.COGO_SITE_URL || 'http://localhost:3000',
   themeConfig: {
@@ -13,7 +13,7 @@ export default {
     },
     metadata: {
       openGraph: {
-        image: '/og.png',
+        image: `${process.env.COGO_BASE_PATH || '/'}og.png`,
       },
     },
     navItems: [{ href: '/getting-started', icon: 'rocket', label: 'Getting Started' }],
