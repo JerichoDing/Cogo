@@ -57,6 +57,17 @@ jobs:
           test -s dist/index.html
           test -s dist/mygo/wasm_exec.js
           test -s dist/mygo/catalog.*.wasm
+          mkdir -p "$RUNNER_TEMP/licenses"
+          cp LICENSE "$RUNNER_TEMP/licenses/Cogo"
+          cp pkg/lucide/LICENSE "$RUNNER_TEMP/licenses/Lucide"
+          cp "$(go env GOROOT)/LICENSE" "$RUNNER_TEMP/licenses/Go"
+          go list -m -f '{{if and .Dir (not .Main)}}{{.Path}} {{.Dir}}{{end}}' all |
+            while read -r module dir; do
+              if [ -f "$dir/LICENSE" ]; then
+                cp "$dir/LICENSE" "$RUNNER_TEMP/licenses/${module//\//_}"
+              fi
+            done
+          cp -R "$RUNNER_TEMP/licenses" dist/
           tar -czf packages/cogo-web.tar.gz -C dist .
           for target in darwin/arm64 darwin/amd64 linux/amd64 windows/amd64; do
             export GOOS=${target%/*} GOARCH=${target#*/}
@@ -65,9 +76,9 @@ jobs:
             if [ "$GOOS" = windows ]; then binary=cogo-desktop.exe; fi
             go build -trimpath -ldflags="-s -w" -o "$RUNNER_TEMP/$binary" ./examples/desktop
             if [ "$GOOS" = windows ]; then
-              zip -j "packages/$base.zip" "$RUNNER_TEMP/$binary"
+              (cd "$RUNNER_TEMP" && zip -qr "$GITHUB_WORKSPACE/packages/$base.zip" "$binary" licenses)
             else
-              tar -czf "packages/$base.tar.gz" -C "$RUNNER_TEMP" "$binary"
+              tar -czf "packages/$base.tar.gz" -C "$RUNNER_TEMP" "$binary" licenses
             fi
           done
           (cd packages && sha256sum *.tar.gz *.zip > SHA256SUMS)
